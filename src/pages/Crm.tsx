@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
+import { KpiCard } from '@/components/KpiCard'
+import { DollarSign, Target, UserPlus, Users } from 'lucide-react'
 import { LEAD_STAGES, type CrmLead, type LeadInteraction } from '@/types/ai'
 import { convertLead, getLeadInteractions, getLeads, sendLeadMessage } from '@/services/crm'
 
@@ -38,6 +41,7 @@ const emptyForm = {
 }
 
 export default function Crm() {
+  const formRef = useRef<HTMLDivElement>(null)
   const [leads, setLeads] = useState<CrmLead[]>([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(emptyForm)
@@ -143,112 +147,116 @@ export default function Crm() {
   )
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">CRM — Funil de Vendas</h1>
-        <p className="text-sm text-muted-foreground">
-          Leads qualificados pelo SDR de IA, com histórico de interações e conversão em cliente.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Comercial & IA"
+        title="CRM"
+        description="Leads qualificados pelo SDR de IA, com histórico de interações e conversão em cliente."
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl font-semibold"
+            onClick={() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+          >
+            <UserPlus className="size-4" aria-hidden="true" />
+            Novo Lead
+          </Button>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="card-hover border-white/10">
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Leads no funil
-            </p>
-            <p className="mt-1 text-2xl font-bold">{openLeads.length}</p>
-          </CardContent>
-        </Card>
-        <Card className="card-hover border-white/10">
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Valor no funil
-            </p>
-            <p className="mt-1 text-2xl font-bold text-lime-400">
-              R$ {funnelValue.toFixed(2).replace('.', ',')}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="card-hover border-white/10">
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Taxa de conversão
-            </p>
-            <p className="mt-1 text-2xl font-bold text-orange-400">{conversionPct}%</p>
+        <KpiCard
+          label="Leads no funil"
+          value={openLeads.length}
+          hint={`${leads.length} lead(s) no total`}
+          icon={<Users className="size-5" />}
+        />
+        <KpiCard
+          label="Valor no funil"
+          value={`R$ ${funnelValue.toFixed(2).replace('.', ',')}`}
+          hint="Soma dos valores estimados em aberto"
+          icon={<DollarSign className="size-5" />}
+        />
+        <KpiCard
+          label="Taxa de conversão"
+          value={`${conversionPct}%`}
+          hint={`${won} ganho(s) de ${leads.length} lead(s)`}
+          icon={<Target className="size-5" />}
+        />
+      </div>
+
+      <div ref={formRef}>
+        <Card className="card-hover">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Novo lead (resposta automática do SDR)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-2">
+                <Label htmlFor="lead-name">Nome *</Label>
+                <Input
+                  id="lead-name"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Maria Souza"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-wpp">WhatsApp</Label>
+                <Input
+                  id="lead-wpp"
+                  value={form.whatsapp}
+                  onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                  placeholder="5511999999999"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-email">E-mail</Label>
+                <Input
+                  id="lead-email"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="maria@email.com"
+                  autoComplete="email"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lead-value">Valor estimado (R$)</Label>
+                <Input
+                  id="lead-value"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.estimated_value}
+                  onChange={(e) => setForm({ ...form, estimated_value: e.target.value })}
+                  placeholder="35.00"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lead-msg">Mensagem do lead *</Label>
+              <Textarea
+                id="lead-msg"
+                rows={2}
+                value={form.message}
+                onChange={(e) => setForm({ ...form, message: e.target.value })}
+                placeholder="Ex.: Oi, quero um plano com 2 telas pra minha família. Quanto fica?"
+              />
+            </div>
+            <Button onClick={handleCreateLead} disabled={sending} className="btn-bold">
+              {sending ? 'Qualificando com IA…' : 'Criar lead e qualificar'}
+            </Button>
           </CardContent>
         </Card>
       </div>
-
-      <Card className="card-hover">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            Novo lead (resposta automática do SDR)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-2">
-              <Label htmlFor="lead-name">Nome *</Label>
-              <Input
-                id="lead-name"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Maria Souza"
-                autoComplete="off"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-wpp">WhatsApp</Label>
-              <Input
-                id="lead-wpp"
-                value={form.whatsapp}
-                onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
-                placeholder="5511999999999"
-                inputMode="numeric"
-                autoComplete="off"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-email">E-mail</Label>
-              <Input
-                id="lead-email"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="maria@email.com"
-                autoComplete="email"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lead-value">Valor estimado (R$)</Label>
-              <Input
-                id="lead-value"
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.estimated_value}
-                onChange={(e) => setForm({ ...form, estimated_value: e.target.value })}
-                placeholder="35.00"
-                autoComplete="off"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="lead-msg">Mensagem do lead *</Label>
-            <Textarea
-              id="lead-msg"
-              rows={2}
-              value={form.message}
-              onChange={(e) => setForm({ ...form, message: e.target.value })}
-              placeholder="Ex.: Oi, quero um plano com 2 telas pra minha família. Quanto fica?"
-            />
-          </div>
-          <Button onClick={handleCreateLead} disabled={sending} className="btn-bold">
-            {sending ? 'Qualificando com IA…' : 'Criar lead e qualificar'}
-          </Button>
-        </CardContent>
-      </Card>
 
       {followups.length > 0 && (
         <Card className="border-amber-500/30 bg-amber-500/5">

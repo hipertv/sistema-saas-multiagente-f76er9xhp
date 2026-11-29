@@ -17,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { toast } from 'sonner'
+import { PageHeader } from '@/components/PageHeader'
 import {
   Server,
   Key,
@@ -187,14 +188,27 @@ export default function Configuracoes() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      <div>
-        <h1 className="gradient-text text-2xl font-bold tracking-tight">
-          Configurações do Sistema
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Conecte sua conta do painel Sigma e credenciais Mercado Pago para faturamento Pix.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Sistema"
+        title="Configurações"
+        description="Conecte sua conta do painel Sigma e credenciais Mercado Pago para faturamento Pix."
+        actions={
+          <Button
+            onClick={() => handleSaveSettings()}
+            disabled={saving}
+            className="btn-bold gap-2 rounded-xl"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Salvando…
+              </>
+            ) : (
+              'Salvar'
+            )}
+          </Button>
+        }
+      />
 
       <Tabs defaultValue="sigma" className="space-y-4">
         <TabsList className="grid w-full grid-cols-3 max-w-md">

@@ -32,6 +32,9 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
+import { KpiCard } from '@/components/KpiCard'
 import {
   Receipt,
   QrCode,
@@ -182,33 +185,86 @@ export default function Cobrancas() {
     })
   }, [invoices, searchTerm, statusFilter])
 
+  const kpiOpen = useMemo(
+    () =>
+      invoices
+        .filter((inv) => inv.status === 'PENDING' || inv.status === 'OVERDUE')
+        .reduce((acc, inv) => acc + (inv.amount || 0), 0),
+    [invoices],
+  )
+  const kpiPaid = useMemo(
+    () =>
+      invoices
+        .filter((inv) => inv.status === 'PAID')
+        .reduce((acc, inv) => acc + (inv.amount || 0), 0),
+    [invoices],
+  )
+  const kpiOverdue = useMemo(
+    () =>
+      invoices
+        .filter((inv) => inv.status === 'OVERDUE')
+        .reduce((acc, inv) => acc + (inv.amount || 0), 0),
+    [invoices],
+  )
+  const countByStatus = useMemo(() => {
+    const c = { PENDING: 0, PAID: 0, OVERDUE: 0 }
+    invoices.forEach((inv) => {
+      if (inv.status === 'PENDING') c.PENDING++
+      else if (inv.status === 'PAID') c.PAID++
+      else if (inv.status === 'OVERDUE') c.OVERDUE++
+    })
+    return c
+  }, [invoices])
+
+  const BRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="gradient-text text-2xl font-bold tracking-tight">
-            Cobranças & Faturamento Pix
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Emita faturas de renovação, gere QR Code Pix com Mercado Pago e renove automaticamente
-            no Sigma.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={loadInvoices}
-            variant="outline"
-            size="sm"
-            className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
-          >
-            <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Atualizar
-          </Button>
-          <Button onClick={handleOpenNewModal} size="sm" className="btn-bold gap-2 rounded-xl">
-            <PlusCircle className="size-4" aria-hidden="true" />
-            Nova Fatura
-          </Button>
-        </div>
+      <PageHeader
+        eyebrow="Financeiro"
+        title="Cobranças & Pix"
+        description="Emita faturas de renovação, gere QR Code Pix com Mercado Pago e renove automaticamente no Sigma."
+        actions={
+          <>
+            <Button
+              onClick={loadInvoices}
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl font-semibold"
+            >
+              <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
+              Atualizar
+            </Button>
+            <Button onClick={handleOpenNewModal} size="sm" className="btn-bold gap-2 rounded-xl">
+              <PlusCircle className="size-4" aria-hidden="true" />
+              Nova Fatura
+            </Button>
+          </>
+        }
+      />
+
+      {/* KPIs de cobrança — calculados das faturas reais */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <KpiCard
+          label="Total a receber (em aberto)"
+          value={BRL(kpiOpen)}
+          hint={`${countByStatus.PENDING} pendente(s), ${countByStatus.OVERDUE} atrasada(s)`}
+          icon={<DollarSign className="size-5" />}
+        />
+        <KpiCard
+          label="Pagas / Renovadas"
+          value={BRL(kpiPaid)}
+          hint={`${countByStatus.PAID} fatura(s) confirmada(s)`}
+          tone="positive"
+          icon={<CheckCircle className="size-5" />}
+        />
+        <KpiCard
+          label="Vencidas"
+          value={BRL(kpiOverdue)}
+          hint={`${countByStatus.OVERDUE} fatura(s) em atraso`}
+          tone="negative"
+          icon={<AlertCircle className="size-5" />}
+        />
       </div>
 
       {/* Filtros */}

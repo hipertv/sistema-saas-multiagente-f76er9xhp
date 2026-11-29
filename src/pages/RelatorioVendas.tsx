@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
 import { getInvoices } from '@/services/billing'
 import { getResellers, createAuditLog } from '@/services/data'
 import { triggerSigmaSync } from '@/services/sigma'
@@ -27,6 +27,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAnimatedNumber } from '@/hooks/use-animated-number'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
+import { KpiCard } from '@/components/KpiCard'
 import { toast } from 'sonner'
 import {
   BarChart,
@@ -357,47 +359,39 @@ export default function RelatorioVendas() {
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-orange-400">
-            Inteligência comercial
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Relatório de Vendas <span className="gradient-text">por Revendedor</span>
-          </h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Faturamento, recebimentos e inadimplência consolidados por revendedor direto da conta
-            principal — calculados a partir das faturas reais.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={loadData}
-            variant="outline"
-            size="sm"
-            className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
-          >
-            <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
-            Atualizar
-          </Button>
-          <Button
-            onClick={handleSync}
-            size="sm"
-            disabled={syncing}
-            className="btn-bold gap-2 rounded-xl"
-          >
-            {syncing ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Sincronizando…
-              </>
-            ) : (
-              'Sincronizar Sigma'
-            )}
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Inteligência comercial"
+        title="Relatório de Vendas"
+        description="Faturamento, recebimentos e inadimplência consolidados por revendedor direto da conta principal — calculados a partir das faturas reais."
+        actions={
+          <>
+            <Button
+              onClick={loadData}
+              variant="outline"
+              size="sm"
+              className="gap-2 rounded-xl font-semibold transition-all hover:border-primary/50 hover:text-primary"
+            >
+              <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
+              Atualizar
+            </Button>
+            <Button
+              onClick={handleSync}
+              size="sm"
+              disabled={syncing}
+              className="btn-bold gap-2 rounded-xl"
+            >
+              {syncing ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Sincronizando…
+                </>
+              ) : (
+                'Sincronizar Sigma'
+              )}
+            </Button>
+          </>
+        }
+      />
 
       {/* Filtro de período */}
       <Card className="stagger-in">
@@ -465,47 +459,41 @@ export default function RelatorioVendas() {
         </CardContent>
       </Card>
 
-      {/* Cards de totais com comparação vs período anterior — Bold Colors */}
+      {/* Cards de totais com comparação vs período anterior — padrão KpiCard do tema novo */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <ComparisonTotalCard
+        <SalesKpiCard
           title="Total Faturado"
           value={totals.billed}
           previous={prevTotals.billed}
           preset={preset}
-          icon={ShoppingCart}
-          gradient="from-orange-500 to-amber-600"
-          shadow="shadow-orange-500/25 hover:shadow-orange-500/45"
+          icon={<ShoppingCart className="size-5" />}
           footer={`${totals.invoices} fatura(s) emitida(s)`}
         />
-        <ComparisonTotalCard
+        <SalesKpiCard
           title="Recebido (Pagas)"
           value={totals.paid}
           previous={prevTotals.paid}
           preset={preset}
-          icon={TrendingUp}
-          gradient="from-lime-500 to-emerald-600"
-          shadow="shadow-lime-500/25 hover:shadow-lime-500/45"
+          icon={<TrendingUp className="size-5" />}
           footer="Faturas confirmadas como pagas"
+          tone="positive"
         />
-        <ComparisonTotalCard
+        <SalesKpiCard
           title="Pendente"
           value={totals.pending}
           previous={prevTotals.pending}
           preset={preset}
-          icon={Clock}
-          gradient="from-violet-500 to-fuchsia-600"
-          shadow="shadow-violet-500/25 hover:shadow-violet-500/45"
+          icon={<Clock className="size-5" />}
           footer="Aguardando pagamento Pix"
         />
-        <ComparisonTotalCard
+        <SalesKpiCard
           title="Vencido"
           value={totals.overdue}
           previous={prevTotals.overdue}
           preset={preset}
-          icon={AlertCircle}
-          gradient="from-rose-500 to-red-600"
-          shadow="shadow-rose-500/25 hover:shadow-rose-500/45"
+          icon={<AlertCircle className="size-5" />}
           footer="Faturas em atraso na conta"
+          tone="negative"
         />
       </div>
 
@@ -742,64 +730,45 @@ export default function RelatorioVendas() {
   )
 }
 
-// Card colorido com número animado + variação vs período anterior
-function ComparisonTotalCard({
+// KPI com número animado + variação vs período anterior, sobre o KpiCard compartilhado
+function SalesKpiCard({
   title,
   value,
   previous,
   preset,
   icon,
-  gradient,
-  shadow,
   footer,
+  tone = 'default',
 }: {
   title: string
   value: number
   previous: number
   preset: PeriodPreset
-  icon: React.ElementType
-  gradient: string
-  shadow: string
+  icon: ReactNode
   footer: string
+  tone?: 'default' | 'positive' | 'negative'
 }) {
   const animated = useAnimatedNumber(value, 900)
-  const Icon = icon
   const pct = variationPct(value, previous)
   const noBaseLabel = preset === 'ALL' ? '—' : 'novo'
   return (
-    <Card
-      className={cn(
-        'stagger-in group relative overflow-hidden rounded-3xl border-0 bg-gradient-to-br text-white shadow-xl transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl',
-        gradient,
-        shadow,
-      )}
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-white/15 blur-2xl transition-transform duration-500 group-hover:scale-150"
-      />
-      <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
-        <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
-          {title}
-        </CardTitle>
-        <div className="flex size-11 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/25 shadow-inner transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
-          <Icon className="size-5" aria-hidden="true" />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-extrabold tracking-tight tabular-nums drop-shadow-sm sm:text-3xl">
-          {animated.toLocaleString('pt-BR', {
-            style: 'currency',
-            currency: 'BRL',
-            minimumFractionDigits: 2,
-          })}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <VariationPill pct={pct} onGradient noBaseLabel={noBaseLabel} />
-          <span className="text-[11px] font-medium text-white/80">anterior: {BRL(previous)}</span>
-        </div>
-      </CardContent>
-    </Card>
+    <KpiCard
+      label={title}
+      className="stagger-in"
+      value={animated.toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+        minimumFractionDigits: 2,
+      })}
+      tone={tone}
+      icon={icon}
+      hint={
+        <span className="flex flex-wrap items-center gap-2">
+          <VariationPill pct={pct} noBaseLabel={noBaseLabel} />
+          <span>anterior: {BRL(previous)}</span>
+        </span>
+      }
+    />
   )
 }
 

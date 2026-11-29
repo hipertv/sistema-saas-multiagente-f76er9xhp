@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
 import {
   getMotors,
   saveMotors,
@@ -190,14 +191,12 @@ export default function MotoresIA() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">Motores Multi-LLM</h1>
-        <p className="text-sm text-muted-foreground">
-          Escolha qual provedor responde pelos agentes (SDR, vendas, suporte, financeiro) e teste a
-          conexão.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Comercial & IA"
+        title="Motores IA"
+        description="Escolha qual provedor responde pelos agentes (SDR, vendas, suporte, financeiro) e teste a conexão."
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
         {PROVIDER_CARDS.map((p) => {

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
 import { payInvoiceWithCard } from '@/services/ai'
 import { getInvoices } from '@/services/billing'
 import type { Invoice } from '@/types/iptv'
@@ -168,13 +169,20 @@ export default function Checkout() {
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">Checkout</h1>
-        <p className="text-sm text-muted-foreground">
-          Pagamento transparente — o cliente não sai do painel.
-        </p>
-      </div>
+    <div className="mx-auto max-w-lg space-y-6">
+      <PageHeader
+        eyebrow="Financeiro"
+        title="Checkout"
+        description="Pagamento transparente — o cliente não sai do painel."
+        actions={
+          <Badge
+            variant="outline"
+            className="rounded-full border-primary/30 bg-primary/10 text-primary"
+          >
+            Fatura #{invoiceId}
+          </Badge>
+        }
+      />
 
       {error && !invoice && (
         <Card className="border-rose-500/30 bg-rose-500/5">
