@@ -166,17 +166,14 @@ export default function Clientes() {
   function getStatusBadge(status: string, isTrial: boolean) {
     if (isTrial || status === 'TRIAL') {
       return (
-        <Badge
-          variant="outline"
-          className="border-cyan-500/40 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300"
-        >
+        <Badge variant="outline" className="border-cyan-500/40 bg-cyan-500/10 text-cyan-400">
           Teste
         </Badge>
       )
     }
     if (status === 'ACTIVE') {
       return (
-        <Badge variant="default" className="bg-primary text-primary-foreground">
+        <Badge variant="default" className="bg-lime-500 text-black">
           Ativo
         </Badge>
       )
@@ -206,14 +203,19 @@ export default function Clientes() {
             autorizados.
           </p>
         </div>
-        <Button onClick={loadClients} variant="outline" size="sm" className="gap-2">
+        <Button
+          onClick={loadClients}
+          variant="outline"
+          size="sm"
+          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+        >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Atualizar Lista
         </Button>
       </div>
 
       {/* Barra de Filtros e Busca */}
-      <Card className="glass-card">
+      <Card className="stagger-in">
         <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1">
             <Label htmlFor="search-input" className="text-xs">
@@ -270,7 +272,7 @@ export default function Clientes() {
       </Card>
 
       {/* Tabela de Clientes */}
-      <Card className="glass-card card-hover">
+      <Card className="card-hover stagger-in" style={{ animationDelay: '80ms' }}>
         <CardHeader className="px-6 py-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -306,7 +308,7 @@ export default function Clientes() {
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                       <Loader2
-                        className="size-6 animate-spin mx-auto mb-2 text-primary"
+                        className="size-6 animate-spin mx-auto mb-2 text-lime-400"
                         aria-hidden="true"
                       />
                       Carregando clientes…
@@ -375,7 +377,7 @@ export default function Clientes() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                            className="h-8 gap-1 text-xs text-orange-400 border-orange-500/30 hover:bg-orange-500/10 hover:text-orange-300"
                             onClick={() => handleOpenInvoiceModal(client)}
                             aria-label={`Emitir cobrança de renovação para ${client.username}`}
                           >
@@ -398,7 +400,7 @@ export default function Clientes() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Tv className="size-5 text-primary" aria-hidden="true" />
+              <Tv className="size-5 text-fuchsia-400" aria-hidden="true" />
               Detalhes do Cliente: {selectedClient?.username}
             </DialogTitle>
             <DialogDescription>
@@ -476,7 +478,7 @@ export default function Clientes() {
                   setDetailOpen(false)
                   handleOpenInvoiceModal(selectedClient)
                 }}
-                className="gap-2"
+                className="btn-bold gap-2 rounded-xl"
               >
                 <FileText className="size-4" aria-hidden="true" />
                 Emitir Fatura de Renovação
@@ -491,7 +493,7 @@ export default function Clientes() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <FileText className="size-5 text-primary" aria-hidden="true" />
+              <FileText className="size-5 text-orange-400" aria-hidden="true" />
               Emitir Fatura de Renovação
             </DialogTitle>
             <DialogDescription>
@@ -536,10 +538,7 @@ export default function Clientes() {
             </div>
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setInvoiceOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={issuingInvoice}>
+              <Button type="submit" disabled={issuingInvoice} className="btn-bold rounded-xl">
                 {issuingInvoice ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />

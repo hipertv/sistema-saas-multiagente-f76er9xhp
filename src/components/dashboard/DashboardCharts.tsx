@@ -32,11 +32,11 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  ACTIVE: 'hsl(258 90% 66%)',
-  EXPIRED: 'hsl(0 84% 60%)',
-  TRIAL: 'hsl(190 95% 50%)',
-  BLOCKED: 'hsl(32 95% 44%)',
-  INACTIVE: 'hsl(215 16% 47%)',
+  ACTIVE: '#a3e635',
+  EXPIRED: '#fb7185',
+  TRIAL: '#fb923c',
+  BLOCKED: '#e879f9',
+  INACTIVE: '#94a3b8',
 }
 
 const INVOICE_LABEL: Record<string, string> = {
@@ -48,17 +48,17 @@ const INVOICE_LABEL: Record<string, string> = {
 }
 
 const INVOICE_COLORS: Record<string, string> = {
-  PAID: 'hsl(258 90% 66%)',
-  PENDING: 'hsl(190 95% 50%)',
-  OVERDUE: 'hsl(0 84% 60%)',
-  CANCELED: 'hsl(215 16% 47%)',
-  CANCELLED: 'hsl(215 16% 47%)',
+  PAID: '#a3e635',
+  PENDING: '#fb923c',
+  OVERDUE: '#f43f5e',
+  CANCELED: '#94a3b8',
+  CANCELLED: '#94a3b8',
 }
 
 const CHART_COLORS = {
-  received: 'hsl(258 90% 66%)',
-  spent: 'hsl(190 95% 50%)',
-  result: 'hsl(142 71% 45%)',
+  received: '#a3e635',
+  spent: '#fb923c',
+  result: '#e879f9',
 }
 
 function EmptyChart({ height = 'h-72' }: { height?: string }) {

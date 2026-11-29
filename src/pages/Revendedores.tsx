@@ -149,14 +149,19 @@ export default function Revendedores() {
             e mensalistas.
           </p>
         </div>
-        <Button onClick={loadResellers} variant="outline" size="sm" className="gap-2">
+        <Button
+          onClick={loadResellers}
+          variant="outline"
+          size="sm"
+          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+        >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Atualizar
         </Button>
       </div>
 
       {/* Filtros */}
-      <Card className="glass-card">
+      <Card className="stagger-in">
         <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1">
             <Label htmlFor="search-reseller" className="text-xs">
@@ -209,7 +214,7 @@ export default function Revendedores() {
       </Card>
 
       {/* Tabela de Revendedores */}
-      <Card className="glass-card card-hover">
+      <Card className="card-hover stagger-in" style={{ animationDelay: '80ms' }}>
         <CardHeader className="px-6 py-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -245,7 +250,7 @@ export default function Revendedores() {
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                       <Loader2
-                        className="size-6 animate-spin mx-auto mb-2 text-primary"
+                        className="size-6 animate-spin mx-auto mb-2 text-fuchsia-400"
                         aria-hidden="true"
                       />
                       Carregando revendedores…
@@ -279,14 +284,14 @@ export default function Revendedores() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5 font-semibold text-sm">
-                          <Coins className="size-4 text-amber-500" aria-hidden="true" />
+                          <Coins className="size-4 text-amber-400" aria-hidden="true" />
                           <span>{reseller.credits}</span>
                         </div>
                       </TableCell>
                       <TableCell className="text-xs">
                         {reseller.is_membership ? (
                           <div className="flex flex-col">
-                            <span className="font-semibold text-primary">
+                            <span className="font-semibold text-violet-400">
                               {reseller.membership_type === 'PER_ACTIVE_CUSTOMER'
                                 ? 'Por Cliente Ativo'
                                 : 'Valor Fixo'}
@@ -300,7 +305,10 @@ export default function Revendedores() {
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={reseller.status === 'ACTIVE' ? 'default' : 'destructive'}>
+                        <Badge
+                          variant={reseller.status === 'ACTIVE' ? 'default' : 'destructive'}
+                          className={reseller.status === 'ACTIVE' ? 'bg-lime-500 text-black' : ''}
+                        >
                           {reseller.status === 'ACTIVE' ? 'Ativo' : reseller.status}
                         </Badge>
                       </TableCell>
@@ -311,7 +319,7 @@ export default function Revendedores() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 gap-1 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                          className="h-8 gap-1 text-xs text-orange-400 border-orange-500/30 hover:bg-orange-500/10 hover:text-orange-300"
                           onClick={() => handleOpenInvoiceModal(reseller)}
                           aria-label={`Emitir cobrança para o revendedor ${reseller.username}`}
                         >
@@ -333,7 +341,7 @@ export default function Revendedores() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <DollarSign className="size-5 text-primary" aria-hidden="true" />
+              <DollarSign className="size-5 text-fuchsia-400" aria-hidden="true" />
               Emitir Fatura para Revendedor
             </DialogTitle>
             <DialogDescription>
@@ -381,10 +389,7 @@ export default function Revendedores() {
             </div>
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setInvoiceOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={issuingInvoice}>
+              <Button type="submit" disabled={issuingInvoice} className="btn-bold rounded-xl">
                 {issuingInvoice ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />

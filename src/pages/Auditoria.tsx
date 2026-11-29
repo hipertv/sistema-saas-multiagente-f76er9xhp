@@ -40,7 +40,7 @@ export default function Auditoria() {
   function getResultBadge(result: string) {
     if (result === 'SUCCESS') {
       return (
-        <Badge variant="default" className="bg-primary text-primary-foreground gap-1">
+        <Badge variant="default" className="bg-lime-500 text-black gap-1">
           <CheckCircle2 className="size-3" aria-hidden="true" /> Sucesso
         </Badge>
       )
@@ -71,16 +71,21 @@ export default function Auditoria() {
             no Sigma.
           </p>
         </div>
-        <Button onClick={loadLogs} variant="outline" size="sm" className="gap-2">
+        <Button
+          onClick={loadLogs}
+          variant="outline"
+          size="sm"
+          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+        >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Atualizar Logs
         </Button>
       </div>
 
-      <Card className="glass-card card-hover">
+      <Card className="card-hover stagger-in">
         <CardHeader className="px-6 py-4 border-b">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
-            <Shield className="size-4 text-primary" aria-hidden="true" />
+            <Shield className="size-4 text-fuchsia-400" aria-hidden="true" />
             Eventos Recentes do Sistema
           </CardTitle>
           <CardDescription className="text-xs">
@@ -111,7 +116,7 @@ export default function Auditoria() {
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                       <Loader2
-                        className="size-5 animate-spin mx-auto text-primary"
+                        className="size-5 animate-spin mx-auto text-fuchsia-400"
                         aria-hidden="true"
                       />
                     </TableCell>

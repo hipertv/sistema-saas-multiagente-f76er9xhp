@@ -186,7 +186,7 @@ export default function Cobrancas() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="gradient-text text-2xl font-bold tracking-tight">
             Cobranças & Faturamento Pix
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -195,11 +195,16 @@ export default function Cobrancas() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={loadInvoices} variant="outline" size="sm" className="gap-2">
+          <Button
+            onClick={loadInvoices}
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+          >
             <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Atualizar
           </Button>
-          <Button onClick={handleOpenNewModal} size="sm" className="gap-2">
+          <Button onClick={handleOpenNewModal} size="sm" className="btn-bold gap-2 rounded-xl">
             <PlusCircle className="size-4" aria-hidden="true" />
             Nova Fatura
           </Button>
@@ -207,7 +212,7 @@ export default function Cobrancas() {
       </div>
 
       {/* Filtros */}
-      <Card>
+      <Card className="stagger-in">
         <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1">
             <Label htmlFor="search-inv" className="text-xs">
@@ -247,7 +252,7 @@ export default function Cobrancas() {
       </Card>
 
       {/* Tabela de Faturas */}
-      <Card>
+      <Card className="card-hover stagger-in" style={{ animationDelay: '80ms' }}>
         <CardHeader className="px-6 py-4 border-b">
           <CardTitle className="text-base font-semibold">Histórico de Faturas e Ciclos</CardTitle>
           <CardDescription className="text-xs">
@@ -280,7 +285,7 @@ export default function Cobrancas() {
                   <TableRow>
                     <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                       <Loader2
-                        className="size-6 animate-spin mx-auto text-primary"
+                        className="size-6 animate-spin mx-auto text-orange-400"
                         aria-hidden="true"
                       />
                     </TableCell>
@@ -320,13 +325,13 @@ export default function Cobrancas() {
                       <TableCell className="text-xs whitespace-nowrap">{inv.due_date}</TableCell>
                       <TableCell>
                         {inv.status === 'PAID' ? (
-                          <Badge variant="default" className="bg-primary text-primary-foreground">
+                          <Badge variant="default" className="bg-lime-500 text-black">
                             Pago
                           </Badge>
                         ) : inv.status === 'OVERDUE' ? (
                           <Badge variant="destructive">Vencido</Badge>
                         ) : (
-                          <Badge variant="outline" className="border-amber-500 text-amber-600">
+                          <Badge variant="outline" className="border-amber-500 text-amber-400">
                             Pendente
                           </Badge>
                         )}
@@ -335,7 +340,7 @@ export default function Cobrancas() {
                         {inv.renewal_status === 'RENEWED' ? (
                           <Badge
                             variant="outline"
-                            className="border-primary/40 bg-primary/10 text-primary"
+                            className="border-violet-500/40 bg-violet-500/10 text-violet-400"
                           >
                             Renovado
                           </Badge>
@@ -358,7 +363,7 @@ export default function Cobrancas() {
                               }}
                               aria-label={`Ver Pix da fatura ${inv.invoice_number}`}
                             >
-                              <QrCode className="size-3.5 text-primary" aria-hidden="true" />
+                              <QrCode className="size-3.5 text-lime-400" aria-hidden="true" />
                               Pix
                             </Button>
                           )}
@@ -367,7 +372,7 @@ export default function Cobrancas() {
                             <Button
                               variant="default"
                               size="sm"
-                              className="h-8 gap-1 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
+                              className="btn-bold h-8 gap-1 text-xs rounded-lg"
                               disabled={renewingId === inv.id}
                               onClick={() => handleConfirmAndRenew(inv)}
                               aria-label={`Confirmar pagamento e renovar fatura ${inv.invoice_number}`}
@@ -396,7 +401,7 @@ export default function Cobrancas() {
         <DialogContent className="max-w-md text-center">
           <DialogHeader>
             <DialogTitle className="flex items-center justify-center gap-2">
-              <QrCode className="size-5 text-primary" aria-hidden="true" />
+              <QrCode className="size-5 text-lime-400" aria-hidden="true" />
               Pagamento Pix: {activeInvoice?.invoice_number}
             </DialogTitle>
             <DialogDescription>
@@ -444,7 +449,7 @@ export default function Cobrancas() {
                   />
                   <Button
                     size="sm"
-                    className="gap-1 shrink-0"
+                    className="btn-bold gap-1 shrink-0 rounded-lg"
                     onClick={() => handleCopyPix(activeInvoice.pix_copy_paste || '')}
                     aria-label="Copiar código Pix"
                   >
@@ -462,7 +467,7 @@ export default function Cobrancas() {
             </Button>
             {activeInvoice && (
               <Button
-                className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1"
+                className="btn-bold gap-1 rounded-xl"
                 onClick={() => {
                   setPixModalOpen(false)
                   handleConfirmAndRenew(activeInvoice)
@@ -481,7 +486,7 @@ export default function Cobrancas() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Receipt className="size-5 text-primary" aria-hidden="true" />
+              <Receipt className="size-5 text-orange-400" aria-hidden="true" />
               Emitir Nova Fatura
             </DialogTitle>
             <DialogDescription>
@@ -567,7 +572,7 @@ export default function Cobrancas() {
               <Button type="button" variant="outline" onClick={() => setNewInvoiceOpen(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={creating}>
+              <Button type="submit" disabled={creating} className="btn-bold rounded-xl">
                 {creating ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />

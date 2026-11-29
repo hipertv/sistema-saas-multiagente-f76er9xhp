@@ -62,7 +62,12 @@ export default function PlanosServidores() {
             Catálogo de pacotes e situação dos servidores importados do painel Sigma (GET /servers).
           </p>
         </div>
-        <Button onClick={loadData} variant="outline" size="sm" className="gap-2">
+        <Button
+          onClick={loadData}
+          variant="outline"
+          size="sm"
+          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+        >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Atualizar Dados
         </Button>
@@ -71,10 +76,10 @@ export default function PlanosServidores() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* SERVIDORES */}
         <div className="lg:col-span-1 space-y-4">
-          <Card className="glass-card card-hover">
+          <Card className="card-hover stagger-in">
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-base flex items-center gap-2">
-                <ServerIcon className="size-4 text-primary" aria-hidden="true" />
+                <ServerIcon className="size-4 text-cyan-400" aria-hidden="true" />
                 Situação dos Servidores
               </CardTitle>
               <CardDescription className="text-xs">
@@ -85,7 +90,7 @@ export default function PlanosServidores() {
               {loading ? (
                 <div className="p-8 text-center text-muted-foreground">
                   <Loader2
-                    className="size-6 animate-spin mx-auto text-primary"
+                    className="size-6 animate-spin mx-auto text-cyan-400"
                     aria-hidden="true"
                   />
                 </div>
@@ -106,7 +111,7 @@ export default function PlanosServidores() {
                       <div className="flex items-center gap-2">
                         <Badge
                           variant="default"
-                          className="bg-primary text-primary-foreground gap-1 text-[11px]"
+                          className="bg-cyan-500 text-black gap-1 text-[11px]"
                         >
                           <Activity className="size-3" aria-hidden="true" />
                           Online
@@ -122,12 +127,12 @@ export default function PlanosServidores() {
 
         {/* PLANOS / PACOTES */}
         <div className="lg:col-span-2 space-y-4">
-          <Card className="glass-card card-hover">
+          <Card className="card-hover stagger-in" style={{ animationDelay: '80ms' }}>
             <CardHeader className="pb-3 border-b">
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-base flex items-center gap-2">
-                    <Package className="size-4 text-primary" aria-hidden="true" />
+                    <Package className="size-4 text-orange-400" aria-hidden="true" />
                     Catálogo de Pacotes & Preços
                   </CardTitle>
                   <CardDescription className="text-xs">
@@ -160,7 +165,7 @@ export default function PlanosServidores() {
                       <TableRow>
                         <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                           <Loader2
-                            className="size-6 animate-spin mx-auto text-primary"
+                            className="size-6 animate-spin mx-auto text-orange-400"
                             aria-hidden="true"
                           />
                         </TableCell>
@@ -192,7 +197,7 @@ export default function PlanosServidores() {
                           <TableCell className="text-right">
                             <Badge
                               variant="outline"
-                              className="text-emerald-600 border-emerald-300 bg-emerald-500/5"
+                              className="text-lime-400 border-lime-500/40 bg-lime-500/10"
                             >
                               Disponível
                             </Badge>

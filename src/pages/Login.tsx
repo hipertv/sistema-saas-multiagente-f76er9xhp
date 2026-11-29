@@ -4,8 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Loader2, Lock, User, Tv, ShieldCheck, Sparkles } from 'lucide-react'
-import { useTheme } from '@/components/ThemeProvider'
+import { Loader2, Lock, User, Tv, ShieldCheck, Zap } from 'lucide-react'
 
 export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' })
@@ -13,7 +12,6 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
-  const { theme, setTheme } = useTheme()
   const from = (location.state as any)?.from?.pathname || '/dashboard'
   const { login } = useAuth()
 
@@ -37,35 +35,23 @@ export default function Login() {
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
-      {/* Orbes decorativos de fundo */}
+      {/* Blobs saturados animados — identidade Bold Colors */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="glow-orb motion-safe:animate-float left-[8%] top-[12%] size-72 bg-violet-600/25" />
-        <div
-          className="glow-orb motion-safe:animate-float bottom-[10%] right-[10%] size-80 bg-cyan-500/20"
-          style={{ animationDelay: '-3s' }}
-        />
-        <div className="glow-orb left-1/2 top-1/2 size-96 -translate-x-1/2 -translate-y-1/2 bg-indigo-600/10" />
+        <div className="glow-orb orb-fuchsia motion-safe:animate-float left-[6%] top-[10%] size-80" />
+        <div className="glow-orb orb-orange motion-safe:animate-float-delayed bottom-[8%] right-[8%] size-96" />
+        <div className="glow-orb orb-violet motion-safe:animate-float-slow left-1/2 top-1/2 size-[28rem] -translate-x-1/2 -translate-y-1/2" />
+        <div className="glow-orb orb-lime motion-safe:animate-float bottom-[20%] left-[18%] size-40" />
       </div>
 
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        className="absolute right-4 top-4 text-muted-foreground hover:text-foreground"
-        aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-      >
-        {theme === 'dark' ? '☀️' : '🌙'}
-      </Button>
-
       <div className="w-full max-w-sm">
-        {/* Cartão de login com glass + gradiente */}
-        <div className="card-glow-top glass rounded-2xl border p-6 shadow-2xl shadow-violet-950/20 sm:p-8">
+        {/* Cartão de login com borda gradiente forte */}
+        <div className="gradient-border card-glow-top motion-safe:animate-fade-in-up rounded-3xl p-6 shadow-2xl shadow-rose-950/30 sm:p-8">
           <div className="mb-6 flex flex-col items-center gap-3 text-center">
-            <div className="motion-safe:animate-fade-in-up flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-indigo-500 to-cyan-500 text-white shadow-xl shadow-violet-600/30">
+            <div className="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 via-rose-500 to-fuchsia-600 text-white shadow-xl shadow-rose-500/40">
               <Tv className="size-7" aria-hidden="true" />
             </div>
-            <div className="motion-safe:animate-fade-in-up" style={{ animationDelay: '60ms' }}>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
+            <div>
+              <h1 className="text-xl font-extrabold tracking-tight text-foreground">
                 Gestor <span className="gradient-text">SaaS IPTV</span>
               </h1>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -74,7 +60,7 @@ export default function Login() {
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4" style={{ animationDelay: '120ms' }}>
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-xs">
                 E-mail
@@ -131,7 +117,7 @@ export default function Login() {
             <Button
               type="submit"
               disabled={loading}
-              className="group relative mt-2 w-full overflow-hidden bg-gradient-to-r from-violet-600 to-cyan-500 font-semibold text-white shadow-lg shadow-violet-600/25 transition-all duration-300 hover:shadow-xl hover:shadow-violet-600/40 motion-safe:hover:scale-[1.02] active:scale-[0.98]"
+              className="group btn-bold mt-2 w-full rounded-xl font-extrabold tracking-wide"
             >
               {loading ? (
                 <>
@@ -140,8 +126,8 @@ export default function Login() {
                 </>
               ) : (
                 <>
-                  <Sparkles
-                    className="size-4 transition-transform duration-300 group-hover:scale-110"
+                  <Zap
+                    className="size-4 fill-white transition-transform duration-300 group-hover:scale-125"
                     aria-hidden="true"
                   />
                   Entrar no painel
@@ -151,7 +137,7 @@ export default function Login() {
           </form>
 
           <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-emerald-500" aria-hidden="true" />
+            <ShieldCheck className="size-3.5 text-lime-400" aria-hidden="true" />
             Autenticação segura via PocketBase
           </p>
         </div>

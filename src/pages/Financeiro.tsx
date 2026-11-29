@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import {
   DollarSign,
   TrendingUp,
@@ -149,86 +150,107 @@ export default function Financeiro() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={loadData} variant="outline" size="sm" className="gap-2">
+          <Button
+            onClick={loadData}
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+          >
             <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Atualizar
           </Button>
-          <Button onClick={() => setExpenseModalOpen(true)} size="sm" className="gap-2">
+          <Button
+            onClick={() => setExpenseModalOpen(true)}
+            size="sm"
+            className="btn-bold gap-2 rounded-xl"
+          >
             <PlusCircle className="size-4" aria-hidden="true" />
             Lançar Despesa
           </Button>
         </div>
       </div>
 
-      {/* Cards de Indicadores */}
+      {/* Cards de Indicadores — cores chapadas Bold Colors */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="glass-card card-hover">
+        <Card className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-lime-500 to-emerald-600 text-white shadow-xl shadow-lime-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-lime-500/45">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
               Total Recebido
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-white/20 ring-1 ring-white/25">
               <TrendingUp className="size-4" aria-hidden="true" />
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-xl font-bold text-foreground">R$ {totalReceived.toFixed(2)}</div>
-            <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="text-2xl font-extrabold tabular-nums">
+              R$ {totalReceived.toFixed(2)}
+            </div>
+            <p className="text-[11px] font-medium text-white/80 mt-1">
               {payments.length} pagamento(s) Pix confirmados
             </p>
           </CardContent>
         </Card>
 
-        <Card className="glass-card card-hover">
+        <Card
+          className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-xl shadow-orange-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-orange-500/45"
+          style={{ animationDelay: '60ms' }}
+        >
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
               Taxas Mercado Pago (0.99%)
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-white/20 ring-1 ring-white/25">
               <Percent className="size-4" aria-hidden="true" />
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-xl font-bold text-foreground">R$ {totalFees.toFixed(2)}</div>
-            <p className="text-[11px] text-muted-foreground mt-1">Descontos de intermediação</p>
+            <div className="text-2xl font-extrabold tabular-nums">R$ {totalFees.toFixed(2)}</div>
+            <p className="text-[11px] font-medium text-white/80 mt-1">Descontos de intermediação</p>
           </CardContent>
         </Card>
 
-        <Card className="glass-card card-hover">
+        <Card
+          className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-xl shadow-rose-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-rose-500/45"
+          style={{ animationDelay: '120ms' }}
+        >
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
               Despesas Operacionais
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-white/20 ring-1 ring-white/25">
               <TrendingDown className="size-4" aria-hidden="true" />
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-xl font-bold text-foreground">R$ {totalExpenses.toFixed(2)}</div>
-            <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="text-2xl font-extrabold tabular-nums">
+              R$ {totalExpenses.toFixed(2)}
+            </div>
+            <p className="text-[11px] font-medium text-white/80 mt-1">
               {expenses.length} despesa(s) cadastradas
             </p>
           </CardContent>
         </Card>
 
-        <Card className="glass-card card-hover">
+        <Card
+          className={cn(
+            'stagger-in rounded-3xl border-0 bg-gradient-to-br text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl',
+            netProfit >= 0
+              ? 'from-fuchsia-500 to-purple-600 shadow-fuchsia-500/25 hover:shadow-fuchsia-500/45'
+              : 'from-rose-600 to-red-700 shadow-rose-600/25 hover:shadow-rose-600/45',
+          )}
+          style={{ animationDelay: '180ms' }}
+        >
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
               Resultado Líquido
             </CardTitle>
-            <div
-              className={`flex size-8 items-center justify-center rounded-lg ${netProfit >= 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}
-            >
+            <div className="flex size-9 items-center justify-center rounded-xl bg-white/20 ring-1 ring-white/25">
               <DollarSign className="size-4" aria-hidden="true" />
             </div>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div
-              className={`text-xl font-bold ${netProfit >= 0 ? 'text-primary' : 'text-destructive'}`}
-            >
-              R$ {netProfit.toFixed(2)}
-            </div>
-            <p className="text-[11px] text-muted-foreground mt-1">
+            <div className="text-2xl font-extrabold tabular-nums">R$ {netProfit.toFixed(2)}</div>
+            <p className="text-[11px] font-medium text-white/80 mt-1">
               Lucro líquido após taxas e custos
             </p>
           </CardContent>
@@ -237,10 +259,10 @@ export default function Financeiro() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ENTRADAS / RECEBIMENTOS */}
-        <Card className="glass-card">
+        <Card className="card-hover stagger-in">
           <CardHeader className="px-6 py-4 border-b">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <ArrowUpRight className="size-4 text-emerald-600" aria-hidden="true" />
+              <ArrowUpRight className="size-4 text-lime-400" aria-hidden="true" />
               Recebimentos Confirmados (Pix)
             </CardTitle>
             <CardDescription className="text-xs">
@@ -267,7 +289,7 @@ export default function Financeiro() {
                     <TableRow>
                       <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
                         <Loader2
-                          className="size-5 animate-spin mx-auto text-primary"
+                          className="size-5 animate-spin mx-auto text-lime-400"
                           aria-hidden="true"
                         />
                       </TableCell>
@@ -292,7 +314,7 @@ export default function Financeiro() {
                             ? new Date(p.confirmed_at).toLocaleDateString('pt-BR')
                             : 'N/A'}
                         </TableCell>
-                        <TableCell className="text-xs font-semibold text-emerald-600">
+                        <TableCell className="text-xs font-semibold text-lime-400">
                           R$ {p.amount.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-xs font-medium text-foreground">
@@ -308,11 +330,11 @@ export default function Financeiro() {
         </Card>
 
         {/* SAÍDAS / DESPESAS */}
-        <Card className="glass-card">
+        <Card className="card-hover stagger-in" style={{ animationDelay: '120ms' }}>
           <CardHeader className="px-6 py-4 border-b flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <ArrowDownRight className="size-4 text-destructive" aria-hidden="true" />
+                <ArrowDownRight className="size-4 text-rose-400" aria-hidden="true" />
                 Despesas Operacionais
               </CardTitle>
               <CardDescription className="text-xs">
@@ -351,7 +373,7 @@ export default function Financeiro() {
                     <TableRow>
                       <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
                         <Loader2
-                          className="size-5 animate-spin mx-auto text-primary"
+                          className="size-5 animate-spin mx-auto text-rose-400"
                           aria-hidden="true"
                         />
                       </TableCell>
@@ -379,7 +401,7 @@ export default function Financeiro() {
                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                           {e.due_date}
                         </TableCell>
-                        <TableCell className="text-xs font-semibold text-destructive">
+                        <TableCell className="text-xs font-semibold text-rose-400">
                           - R$ {e.amount.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right">
@@ -408,7 +430,7 @@ export default function Financeiro() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <DollarSign className="size-5 text-primary" aria-hidden="true" />
+              <DollarSign className="size-5 text-fuchsia-400" aria-hidden="true" />
               Lançar Despesa Operacional
             </DialogTitle>
             <DialogDescription>
@@ -505,7 +527,7 @@ export default function Financeiro() {
               <Button type="button" variant="outline" onClick={() => setExpenseModalOpen(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={savingExpense}>
+              <Button type="submit" disabled={savingExpense} className="btn-bold rounded-xl">
                 {savingExpense ? 'Salvando…' : 'Salvar Despesa'}
               </Button>
             </DialogFooter>

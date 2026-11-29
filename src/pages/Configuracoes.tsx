@@ -179,7 +179,7 @@ export default function Configuracoes() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <Loader2 className="size-8 animate-spin text-primary" aria-hidden="true" />
+        <Loader2 className="size-8 animate-spin text-orange-400" aria-hidden="true" />
         <span className="sr-only">Carregando configurações…</span>
       </div>
     )
@@ -188,7 +188,7 @@ export default function Configuracoes() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
-        <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="gradient-text text-2xl font-bold tracking-tight">
           Configurações do Sistema
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -214,12 +214,12 @@ export default function Configuracoes() {
 
         {/* ABA SIGMA */}
         <TabsContent value="sigma" className="space-y-4">
-          <Card className="glass-card">
+          <Card className="stagger-in">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <Key className="size-5 text-primary" aria-hidden="true" />
+                    <Key className="size-5 text-fuchsia-400" aria-hidden="true" />
                     Conexão Oficial com API Sigma
                   </CardTitle>
                   <CardDescription>
@@ -372,13 +372,13 @@ export default function Configuracoes() {
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
+                      <CheckCircle2 className="size-4 text-lime-400" aria-hidden="true" />
                       Testar Conexão Sigma
                     </>
                   )}
                 </Button>
 
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving} className="btn-bold rounded-xl">
                   {saving ? 'Salvando…' : 'Salvar Configurações'}
                 </Button>
               </CardFooter>
@@ -388,12 +388,12 @@ export default function Configuracoes() {
 
         {/* ABA MERCADO PAGO */}
         <TabsContent value="mercadopago" className="space-y-4">
-          <Card className="glass-card">
+          <Card className="stagger-in">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-lg flex items-center gap-2">
-                    <CreditCard className="size-5 text-primary" aria-hidden="true" />
+                    <CreditCard className="size-5 text-lime-400" aria-hidden="true" />
                     Credenciais Mercado Pago (Cobrança Pix)
                   </CardTitle>
                   <CardDescription>
@@ -410,7 +410,7 @@ export default function Configuracoes() {
             <form onSubmit={handleSaveSettings} noValidate>
               <CardContent className="space-y-4">
                 <Alert role="note">
-                  <HelpCircle className="size-4 text-primary" aria-hidden="true" />
+                  <HelpCircle className="size-4 text-violet-400" aria-hidden="true" />
                   <AlertTitle>Como funciona a cobrança Pix nesta versão:</AlertTitle>
                   <AlertDescription className="text-xs">
                     Com o Access Token cadastrado, qualquer fatura de renovação emitida gera
@@ -447,7 +447,7 @@ export default function Configuracoes() {
               </CardContent>
 
               <CardFooter className="flex justify-end border-t pt-4">
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving} className="btn-bold rounded-xl">
                   {saving ? 'Salvando…' : 'Salvar Credenciais Mercado Pago'}
                 </Button>
               </CardFooter>
@@ -457,10 +457,10 @@ export default function Configuracoes() {
 
         {/* ABA SINCRONIZAÇÃO */}
         <TabsContent value="sync" className="space-y-4">
-          <Card className="glass-card">
+          <Card className="stagger-in">
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
-                <RefreshCw className="size-5 text-primary" aria-hidden="true" />
+                <RefreshCw className="size-5 text-cyan-400" aria-hidden="true" />
                 Sincronização com o Painel Sigma
               </CardTitle>
               <CardDescription>
@@ -535,7 +535,7 @@ export default function Configuracoes() {
               <Button
                 onClick={handleManualSync}
                 disabled={syncing || !sigmaApiKey}
-                className="w-full sm:w-auto gap-2"
+                className="btn-bold w-full sm:w-auto gap-2 rounded-xl"
               >
                 {syncing ? (
                   <>
