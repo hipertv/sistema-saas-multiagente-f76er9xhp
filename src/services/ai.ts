@@ -15,6 +15,7 @@ export interface MotorsInfo {
   motors: Record<LlmProvider, MotorStatus>
   evolution_configured: boolean
   audio_reply_enabled: boolean
+  prompts: Record<'sdr' | 'vendas' | 'suporte' | 'financeiro', string>
 }
 
 export interface AiSettingsPayload {

@@ -81,10 +81,9 @@ export default function MotoresIA() {
     try {
       const m = await getMotors()
       setInfo(m)
-      setOpenaiModel(m.openai_model || 'gpt-4.1-mini')
-      setGeminiModel(m.gemini_model || 'gemini-2.5-flash')
-      setPrompts(m.system_prompts || {})
-      setEvo(m.evolution || { url: '', key: '', instance: '' })
+      setOpenaiModel(m.motors?.OPENAI?.model || 'gpt-4.1-mini')
+      setGeminiModel(m.motors?.GEMINI?.model || 'gemini-2.5-flash')
+      setPrompts(m.prompts || {})
       setAudioReply(!!m.audio_reply_enabled)
     } catch (err) {
       toast.error('Não foi possível carregar os motores', {

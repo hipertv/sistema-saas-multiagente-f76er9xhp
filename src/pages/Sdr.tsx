@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { LEAD_STAGES, type CrmLead } from '@/types/ai'
-import { getSdrLogs, sendLeadMessage, type SdrAnalysis } from '@/services/crm'
+import { getLeads, getSdrLogs, sendLeadMessage, type SdrAnalysis } from '@/services/crm'
 import type { SdrLog } from '@/types/ai'
 
 export default function Sdr() {
