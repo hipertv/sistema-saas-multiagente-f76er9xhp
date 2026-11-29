@@ -141,7 +141,7 @@ export default function Financeiro() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Painel Financeiro & DRE
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -172,7 +172,7 @@ export default function Financeiro() {
 
       {/* Cards de Indicadores — cores chapadas Bold Colors */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-lime-500 to-emerald-600 text-white shadow-xl shadow-lime-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-lime-500/45">
+        <Card className="stagger-in rounded-2xl border-border/70 bg-card transition-colors hover:border-primary/30">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-white/85">
               Total Recebido
@@ -192,7 +192,7 @@ export default function Financeiro() {
         </Card>
 
         <Card
-          className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-xl shadow-orange-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-orange-500/45"
+          className="stagger-in rounded-2xl border-border/70 bg-card transition-colors hover:border-primary/30"
           style={{ animationDelay: '60ms' }}
         >
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
@@ -210,7 +210,7 @@ export default function Financeiro() {
         </Card>
 
         <Card
-          className="stagger-in rounded-3xl border-0 bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-xl shadow-rose-500/25 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-rose-500/45"
+          className="stagger-in rounded-2xl border-border/70 bg-card transition-colors hover:border-primary/30"
           style={{ animationDelay: '120ms' }}
         >
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
@@ -233,10 +233,7 @@ export default function Financeiro() {
 
         <Card
           className={cn(
-            'stagger-in rounded-3xl border-0 bg-gradient-to-br text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl',
-            netProfit >= 0
-              ? 'from-fuchsia-500 to-purple-600 shadow-fuchsia-500/25 hover:shadow-fuchsia-500/45'
-              : 'from-rose-600 to-red-700 shadow-rose-600/25 hover:shadow-rose-600/45',
+            'stagger-in rounded-2xl border-border/70 bg-card transition-colors hover:border-primary/30',
           )}
           style={{ animationDelay: '180ms' }}
         >

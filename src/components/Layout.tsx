@@ -71,7 +71,7 @@ const navGroups = [
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav aria-label="Menu principal" className="flex flex-col gap-2.5 px-3">
+    <nav aria-label="Menu principal" className="sidebar-nav flex flex-col gap-2.5 px-3">
       {navGroups.map((group) => (
         <div
           key={group.label}
@@ -81,7 +81,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         >
           <p
             aria-hidden="true"
-            className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70"
+            className="sidebar-group-label px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70"
           >
             {group.label}
           </p>
@@ -95,7 +95,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'relative flex h-7 items-center gap-2.5 rounded-md px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+                    'sidebar-item relative flex h-7 items-center gap-2.5 rounded-md px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
                       ? 'nav-pill-active'
                       : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -151,13 +151,13 @@ function SidebarFooter({
   onLogout: () => void
 }) {
   return (
-    <div className="space-y-2 border-t border-border/60 p-3">
+    <div className="sidebar-footer space-y-2 border-t border-border/60 p-3">
       <Button
         variant="outline"
         size="sm"
         onClick={onSync}
         disabled={syncing}
-        className="h-8 w-full gap-2 text-xs font-medium"
+        className="sidebar-sync h-8 w-full gap-2 text-xs font-medium"
         aria-label="Sincronizar dados do Sigma agora"
       >
         <RefreshCw
@@ -166,7 +166,7 @@ function SidebarFooter({
         />
         {syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}
       </Button>
-      <div className="flex items-center gap-2 rounded-lg bg-muted/40 p-1.5">
+      <div className="sidebar-profile flex items-center gap-2 rounded-lg bg-muted/40 p-1.5">
         <div
           aria-hidden="true"
           className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
@@ -197,7 +197,7 @@ function BrandMark() {
   return (
     <Link
       to="/"
-      className="flex h-14 items-center gap-2.5 px-5 font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+      className="sidebar-brand flex h-14 items-center gap-2.5 px-5 font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
     >
       <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
         <Tv className="size-4" aria-hidden="true" />
@@ -269,9 +269,9 @@ export default function Layout() {
       </a>
 
       {/* Sidebar fixa — desktop: sem rolagem, tudo visível em telas ≥ 768px de altura */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col overflow-hidden border-r border-border/60 bg-sidebar lg:flex">
+      <aside className="sidebar-aside fixed inset-y-0 left-0 z-40 hidden w-60 flex-col overflow-hidden border-r border-border/60 bg-sidebar lg:flex">
         <BrandMark />
-        <div className="flex min-h-0 flex-1 flex-col justify-center overflow-hidden py-2">
+        <div className="sidebar-body flex min-h-0 flex-1 flex-col justify-start overflow-hidden py-2">
           <SidebarNav />
         </div>
         <SidebarFooter

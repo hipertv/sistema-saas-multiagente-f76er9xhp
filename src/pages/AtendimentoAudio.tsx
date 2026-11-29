@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
 import { AGENT_SLUGS } from '@/types/ai'
 import { getMotors, sendAudioMessage, type AudioReply } from '@/services/ai'
 
@@ -66,14 +67,12 @@ export default function AtendimentoAudio() {
   )
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">Atendimento por Áudio</h1>
-        <p className="text-sm text-muted-foreground">
-          Envie um áudio, o agente transcreve (ElevenLabs), entende e responde por texto — ou por
-          voz, se você pedir.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Atendimento"
+        title="Atendimento por Áudio"
+        description="Envie um áudio, o agente transcreve (ElevenLabs), entende e responde por texto — ou por voz, se você pedir."
+      />
 
       {configured === false && (
         <Card className="border-amber-500/30 bg-amber-500/5">
@@ -85,7 +84,7 @@ export default function AtendimentoAudio() {
         </Card>
       )}
 
-      <Card className="card-hover">
+      <Card className="rounded-2xl border-border/70 bg-card">
         <CardHeader>
           <CardTitle className="text-sm font-medium text-muted-foreground">
             Novo atendimento por áudio
@@ -113,7 +112,7 @@ export default function AtendimentoAudio() {
                 type="checkbox"
                 checked={audioReply}
                 onChange={(e) => setAudioReply(e.target.checked)}
-                className="h-4 w-4 accent-orange-500"
+                className="h-4 w-4 accent-amber-500"
               />
               Responder também por áudio (voz)
             </label>
@@ -121,8 +120,8 @@ export default function AtendimentoAudio() {
 
           <div
             className={cn(
-              'flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-white/10 p-8 text-center transition-colors',
-              'hover:border-orange-500/40',
+              'flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border p-8 text-center transition-colors',
+              'hover:border-primary/40 hover:bg-primary/5',
             )}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -152,7 +151,7 @@ export default function AtendimentoAudio() {
               {busy ? 'Processando…' : 'Escolher áudio'}
             </Button>
             {busy && (
-              <p className="mt-2 text-xs text-orange-400">Transcrevendo e consultando o agente…</p>
+              <p className="mt-2 text-xs text-primary">Transcrevendo e consultando o agente…</p>
             )}
           </div>
 

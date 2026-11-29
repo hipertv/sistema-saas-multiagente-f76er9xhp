@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PageHeader } from '@/components/PageHeader'
 import { cn } from '@/lib/utils'
 import {
   getConversations,
@@ -175,14 +176,12 @@ export default function Atendimento() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">Atendimento Multiagentes</h1>
-        <p className="text-sm text-muted-foreground">
-          Conversas roteadas entre os agentes de Vendas, Suporte e Financeiro, com memória por
-          contato e handoff humano.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Inteligência"
+        title="Atendimento Multiagentes"
+        description="Conversas roteadas entre os agentes de Vendas, Suporte e Financeiro, com memória por contato e handoff humano."
+      />
 
       <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
         <Card className="h-fit">
@@ -199,7 +198,7 @@ export default function Atendimento() {
                 key={c.id}
                 onClick={() => setSelectedId(c.id)}
                 className={cn(
-                  'w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/10',
+                  'w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   selectedId === c.id && 'nav-pill-active',
                 )}
               >
@@ -208,9 +207,7 @@ export default function Atendimento() {
                     {c.contact_name || c.contact_whatsapp || 'Contato'}
                   </p>
                   {c.status === 'HANDOFF_HUMAN' && (
-                    <Badge className="border-lime-500/30 bg-lime-500/10 text-lime-400">
-                      humano
-                    </Badge>
+                    <Badge className="border-primary/30 bg-primary/10 text-primary">humano</Badge>
                   )}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5">
@@ -226,7 +223,7 @@ export default function Atendimento() {
                   {c.unread_count > 0 && (
                     <Badge
                       variant="outline"
-                      className="border-orange-500/30 bg-orange-500/10 text-orange-400"
+                      className="border-primary/30 bg-primary/10 text-primary"
                     >
                       {c.unread_count} nova{c.unread_count > 1 ? 's' : ''}
                     </Badge>
@@ -287,7 +284,7 @@ export default function Atendimento() {
                         'max-w-[75%] rounded-xl px-3 py-2 text-sm',
                         m.role === 'user'
                           ? 'bg-white/5'
-                          : 'bg-gradient-to-br from-orange-600/80 to-fuchsia-600/80 text-white',
+                          : 'bg-primary/20 text-foreground ring-1 ring-primary/30',
                       )}
                     >
                       <div className="mb-0.5 text-[10px] uppercase tracking-wide opacity-60">

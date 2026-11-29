@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/components/PageHeader'
 import { LEAD_STAGES, type CrmLead } from '@/types/ai'
 import { getLeads, getSdrLogs, sendLeadMessage, type SdrAnalysis } from '@/services/crm'
 import type { SdrLog } from '@/types/ai'
@@ -75,14 +76,12 @@ export default function Sdr() {
   const qualifiedCount = leads.filter((l) => l.qualified).length
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold gradient-text">SDR Inteligente</h1>
-        <p className="text-sm text-muted-foreground">
-          Qualificação automática de leads: pontuação, resposta de IA, follow-up e transição para
-          cliente.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Inteligência"
+        title="SDR Inteligente"
+        description="Qualificação automática de leads: pontuação, resposta de IA, follow-up e transição para cliente."
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="card-hover">
@@ -130,15 +129,15 @@ export default function Sdr() {
             </Button>
 
             {lastReply && (
-              <div className="space-y-3 rounded-xl border border-orange-500/20 bg-orange-500/5 p-4">
+              <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-orange-400">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-primary">
                     Resposta do SDR
                   </p>
                   <p className="mt-1 text-sm whitespace-pre-wrap">{lastReply.reply}</p>
                 </div>
                 {lastReply.analysis && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-orange-500/10 pt-3">
+                  <div className="flex flex-wrap items-center gap-2 border-t border-primary/10 pt-3">
                     <Badge variant="outline" className="border-white/10 text-muted-foreground">
                       score {lastReply.analysis.score ?? '—'}
                     </Badge>
@@ -146,17 +145,14 @@ export default function Sdr() {
                       variant="outline"
                       className={cn(
                         lastReply.analysis.qualified
-                          ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                           : 'border-amber-500/30 bg-amber-500/10 text-amber-400',
                       )}
                     >
                       {lastReply.analysis.qualified ? 'qualificado' : 'em qualificação'}
                     </Badge>
                     {lastReply.analysis.next_followup_at && (
-                      <Badge
-                        variant="outline"
-                        className="border-violet-500/30 bg-violet-500/10 text-violet-400"
-                      >
+                      <Badge variant="outline" className="border-white/15 text-foreground">
                         follow-up{' '}
                         {new Date(lastReply.analysis.next_followup_at).toLocaleString('pt-BR')}
                       </Badge>
@@ -178,7 +174,7 @@ export default function Sdr() {
             <CardTitle className="text-sm font-medium text-muted-foreground">
               Leads qualificados
             </CardTitle>
-            <Badge className="border-orange-500/30 bg-orange-500/15 text-orange-400">
+            <Badge className="border-primary/30 bg-primary/15 text-primary">
               {qualifiedCount}/{leads.length}
             </Badge>
           </CardHeader>
@@ -194,7 +190,7 @@ export default function Sdr() {
               return (
                 <div
                   key={l.id}
-                  className="flex items-center justify-between rounded-lg border border-white/5 bg-white/5 px-3 py-2"
+                  className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/30 px-3 py-2 transition-colors hover:border-primary/30"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{l.name}</p>
@@ -210,7 +206,7 @@ export default function Sdr() {
                       variant="outline"
                       className={cn(
                         l.qualified
-                          ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                           : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
                       )}
                     >
@@ -251,23 +247,20 @@ export default function Sdr() {
                   variant="outline"
                   className={cn(
                     log.qualified
-                      ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                       : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
                   )}
                 >
                   {log.qualified ? 'qualificado' : 'não qualificado'}
                 </Badge>
                 {log.next_followup_at && (
-                  <Badge
-                    variant="outline"
-                    className="border-violet-500/30 bg-violet-500/10 text-violet-400"
-                  >
+                  <Badge variant="outline" className="border-white/15 text-foreground">
                     follow-up {new Date(log.next_followup_at).toLocaleString('pt-BR')}
                   </Badge>
                 )}
               </div>
               {log.summary && <p className="mt-2 text-xs text-muted-foreground">{log.summary}</p>}
-              <p className="mt-2 rounded-lg bg-orange-500/10 p-2 text-sm text-orange-100 whitespace-pre-wrap">
+              <p className="mt-2 rounded-lg bg-primary/10 p-2 text-sm text-foreground whitespace-pre-wrap">
                 {log.ai_response}
               </p>
             </div>

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/PageHeader'
 import { Shield, RefreshCw, Loader2, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -61,31 +62,22 @@ export default function Auditoria() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
-            Trilha de Auditoria & Conformidade
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Registro imutável de todas as ações administrativas, importações, cobranças e renovações
-            no Sigma.
-          </p>
-        </div>
-        <Button
-          onClick={loadLogs}
-          variant="outline"
-          size="sm"
-          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
-        >
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Atualizar Logs
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="Sistema"
+        title="Trilha de Auditoria & Conformidade"
+        description="Registro imutável de todas as ações administrativas, importações, cobranças e renovações no Sigma."
+        actions={
+          <Button onClick={loadLogs} variant="outline" size="sm" className="gap-2 rounded-xl">
+            <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Atualizar Logs
+          </Button>
+        }
+      />
 
-      <Card className="card-hover stagger-in">
+      <Card className="rounded-2xl border-border/70 bg-card stagger-in">
         <CardHeader className="px-6 py-4 border-b">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
-            <Shield className="size-4 text-fuchsia-400" aria-hidden="true" />
+            <Shield className="size-4 text-primary" aria-hidden="true" />
             Eventos Recentes do Sistema
           </CardTitle>
           <CardDescription className="text-xs">
@@ -116,18 +108,21 @@ export default function Auditoria() {
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                       <Loader2
-                        className="size-5 animate-spin mx-auto text-fuchsia-400"
+                        className="size-5 animate-spin mx-auto text-primary"
                         aria-hidden="true"
                       />
                     </TableCell>
                   </TableRow>
                 ) : logs.length === 0 ? (
                   <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-12 text-muted-foreground text-xs"
-                    >
-                      Nenhum registro de auditoria gerado ainda.
+                    <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                      <p className="text-sm font-medium text-foreground">
+                        Nenhum registro de auditoria ainda
+                      </p>
+                      <p className="mt-1 text-xs">
+                        Ações de sincronização, cobranças e renovações aparecerão aqui assim que
+                        ocorrerem.
+                      </p>
                     </TableCell>
                   </TableRow>
                 ) : (
