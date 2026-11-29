@@ -141,7 +141,7 @@ export default function Revendedores() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
             Revendedores Diretos da Conta
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -156,7 +156,7 @@ export default function Revendedores() {
       </div>
 
       {/* Filtros */}
-      <Card>
+      <Card className="glass-card">
         <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1">
             <Label htmlFor="search-reseller" className="text-xs">
@@ -209,7 +209,7 @@ export default function Revendedores() {
       </Card>
 
       {/* Tabela de Revendedores */}
-      <Card>
+      <Card className="glass-card card-hover">
         <CardHeader className="px-6 py-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -265,7 +265,7 @@ export default function Revendedores() {
                   </TableRow>
                 ) : (
                   filteredResellers.map((reseller) => (
-                    <TableRow key={reseller.id} className="hover:bg-muted/50">
+                    <TableRow key={reseller.id} className="transition-colors hover:bg-muted/50">
                       <TableCell className="font-medium">
                         <div className="flex flex-col">
                           <span className="font-mono text-sm">{reseller.username}</span>

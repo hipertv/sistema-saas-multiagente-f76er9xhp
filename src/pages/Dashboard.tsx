@@ -281,7 +281,7 @@ export default function Dashboard() {
                   <p className="truncate text-xs font-medium text-foreground">{log.action}</p>
                   <p className="truncate text-[11px] text-muted-foreground">
                     {log.details || '—'} •{' '}
-                    {log.created_at ? new Date(log.created_at).toLocaleString('pt-BR') : ''}
+                    {log.created ? new Date(log.created).toLocaleString('pt-BR') : ''}
                   </p>
                 </div>
               </div>
@@ -343,7 +343,7 @@ export default function Dashboard() {
 
 // Card de estatística com número animado e hover com elevação/brilho
 function StatCard({ card, index }: { card: StatCardDef; index: number }) {
-  const animated = useAnimatedNumber(card.value, { duration: 900 })
+  const animated = useAnimatedNumber(card.value, 900)
   const Icon = card.icon
   return (
     <Link

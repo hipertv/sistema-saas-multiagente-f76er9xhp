@@ -40,7 +40,7 @@ export default function Auditoria() {
   function getResultBadge(result: string) {
     if (result === 'SUCCESS') {
       return (
-        <Badge variant="default" className="bg-emerald-600 text-white gap-1">
+        <Badge variant="default" className="bg-primary text-primary-foreground gap-1">
           <CheckCircle2 className="size-3" aria-hidden="true" /> Sucesso
         </Badge>
       )
@@ -63,7 +63,7 @@ export default function Auditoria() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
             Trilha de Auditoria & Conformidade
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -77,7 +77,7 @@ export default function Auditoria() {
         </Button>
       </div>
 
-      <Card>
+      <Card className="glass-card card-hover">
         <CardHeader className="px-6 py-4 border-b">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Shield className="size-4 text-primary" aria-hidden="true" />

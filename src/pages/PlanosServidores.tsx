@@ -55,7 +55,9 @@ export default function PlanosServidores() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Planos & Servidores</h1>
+          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
+            Planos & Servidores
+          </h1>
           <p className="text-sm text-muted-foreground">
             Catálogo de pacotes e situação dos servidores importados do painel Sigma (GET /servers).
           </p>
@@ -69,7 +71,7 @@ export default function PlanosServidores() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* SERVIDORES */}
         <div className="lg:col-span-1 space-y-4">
-          <Card>
+          <Card className="glass-card card-hover">
             <CardHeader className="pb-3 border-b">
               <CardTitle className="text-base flex items-center gap-2">
                 <ServerIcon className="size-4 text-primary" aria-hidden="true" />
@@ -104,7 +106,7 @@ export default function PlanosServidores() {
                       <div className="flex items-center gap-2">
                         <Badge
                           variant="default"
-                          className="bg-emerald-600 text-white gap-1 text-[11px]"
+                          className="bg-primary text-primary-foreground gap-1 text-[11px]"
                         >
                           <Activity className="size-3" aria-hidden="true" />
                           Online
@@ -120,7 +122,7 @@ export default function PlanosServidores() {
 
         {/* PLANOS / PACOTES */}
         <div className="lg:col-span-2 space-y-4">
-          <Card>
+          <Card className="glass-card card-hover">
             <CardHeader className="pb-3 border-b">
               <div className="flex items-center justify-between">
                 <div>
@@ -174,7 +176,7 @@ export default function PlanosServidores() {
                       </TableRow>
                     ) : (
                       plans.map((plan) => (
-                        <TableRow key={plan.id}>
+                        <TableRow key={plan.id} className="transition-colors hover:bg-muted/50">
                           <TableCell className="font-semibold text-sm">{plan.name}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">
                             {plan.server_name || 'Servidor Geral'}
@@ -190,7 +192,7 @@ export default function PlanosServidores() {
                           <TableCell className="text-right">
                             <Badge
                               variant="outline"
-                              className="text-emerald-600 border-emerald-300"
+                              className="text-emerald-600 border-emerald-300 bg-emerald-500/5"
                             >
                               Disponível
                             </Badge>

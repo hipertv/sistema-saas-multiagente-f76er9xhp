@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useMemo } from 'react'
 import {
   Area,
   AreaChart,
@@ -127,7 +127,6 @@ export default function DashboardCharts({
   payments,
   expenses,
 }: DashboardChartsProps) {
-  const [activePieIndex, setActivePieIndex] = useState<number | undefined>(undefined)
   const currentYear = new Date().getFullYear()
 
   const monthlySeries = useMemo(() => {
@@ -229,7 +228,7 @@ export default function DashboardCharts({
                   contentStyle={tooltipContentStyle}
                   labelStyle={tooltipLabelStyle}
                   cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: '4 4' }}
-                  formatter={(value: number, name: string) => [BRL(value), name]}
+                  formatter={(value, name) => [BRL(Number(value)), String(name)]}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
                 <Area
@@ -289,7 +288,7 @@ export default function DashboardCharts({
                   contentStyle={tooltipContentStyle}
                   labelStyle={tooltipLabelStyle}
                   cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
-                  formatter={(value: number) => [`${value} cliente(s)`, 'Total']}
+                  formatter={(value) => [`${Number(value)} cliente(s)`, 'Total']}
                 />
                 <Bar
                   dataKey="Clientes"
@@ -332,10 +331,7 @@ export default function DashboardCharts({
                   outerRadius={92}
                   paddingAngle={4}
                   cornerRadius={6}
-                  activeIndex={activePieIndex}
                   activeShape={renderActivePie}
-                  onMouseEnter={(_, i) => setActivePieIndex(i)}
-                  onMouseLeave={() => setActivePieIndex(undefined)}
                   animationDuration={900}
                   animationEasing="ease-out"
                 >
@@ -351,7 +347,7 @@ export default function DashboardCharts({
                 <Tooltip
                   contentStyle={tooltipContentStyle}
                   labelStyle={tooltipLabelStyle}
-                  formatter={(value: number, name: string) => [`${value} fatura(s)`, name]}
+                  formatter={(value, name) => [`${Number(value)} fatura(s)`, String(name)]}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
               </PieChart>
@@ -393,7 +389,7 @@ export default function DashboardCharts({
                   contentStyle={tooltipContentStyle}
                   labelStyle={tooltipLabelStyle}
                   cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
-                  formatter={(value: number) => [BRL(value), 'Valor']}
+                  formatter={(value) => [BRL(Number(value)), 'Valor']}
                 />
                 <Bar
                   dataKey="valor"
@@ -423,6 +419,7 @@ export default function DashboardCharts({
 }
 
 // Segmento da rosca que cresce e ganha brilho quando o cursor passa por cima
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- props dinâmicas do activeShape do recharts v3
 function renderActivePie(props: any) {
   return (
     <g>

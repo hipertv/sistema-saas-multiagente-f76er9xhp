@@ -188,7 +188,7 @@ export default function Configuracoes() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
           Configurações do Sistema
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -214,7 +214,7 @@ export default function Configuracoes() {
 
         {/* ABA SIGMA */}
         <TabsContent value="sigma" className="space-y-4">
-          <Card>
+          <Card className="glass-card">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -388,7 +388,7 @@ export default function Configuracoes() {
 
         {/* ABA MERCADO PAGO */}
         <TabsContent value="mercadopago" className="space-y-4">
-          <Card>
+          <Card className="glass-card">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -457,7 +457,7 @@ export default function Configuracoes() {
 
         {/* ABA SINCRONIZAÇÃO */}
         <TabsContent value="sync" className="space-y-4">
-          <Card>
+          <Card className="glass-card">
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <RefreshCw className="size-5 text-primary" aria-hidden="true" />

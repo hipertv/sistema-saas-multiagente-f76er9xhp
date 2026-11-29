@@ -140,7 +140,7 @@ export default function Financeiro() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
             Painel Financeiro & DRE
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -162,7 +162,7 @@ export default function Financeiro() {
 
       {/* Cards de Indicadores */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-border">
+        <Card className="glass-card card-hover">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Total Recebido
@@ -179,7 +179,7 @@ export default function Financeiro() {
           </CardContent>
         </Card>
 
-        <Card className="border-border">
+        <Card className="glass-card card-hover">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Taxas Mercado Pago (0.99%)
@@ -194,7 +194,7 @@ export default function Financeiro() {
           </CardContent>
         </Card>
 
-        <Card className="border-border">
+        <Card className="glass-card card-hover">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Despesas Operacionais
@@ -211,7 +211,7 @@ export default function Financeiro() {
           </CardContent>
         </Card>
 
-        <Card className="border-border">
+        <Card className="glass-card card-hover">
           <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Resultado Líquido
@@ -237,7 +237,7 @@ export default function Financeiro() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ENTRADAS / RECEBIMENTOS */}
-        <Card>
+        <Card className="glass-card">
           <CardHeader className="px-6 py-4 border-b">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
               <ArrowUpRight className="size-4 text-emerald-600" aria-hidden="true" />
@@ -283,7 +283,7 @@ export default function Financeiro() {
                     </TableRow>
                   ) : (
                     payments.map((p) => (
-                      <TableRow key={p.id}>
+                      <TableRow key={p.id} className="transition-colors hover:bg-muted/50">
                         <TableCell className="font-medium text-xs">
                           {p.payer_name || 'Cliente'}
                         </TableCell>
@@ -308,7 +308,7 @@ export default function Financeiro() {
         </Card>
 
         {/* SAÍDAS / DESPESAS */}
-        <Card>
+        <Card className="glass-card">
           <CardHeader className="px-6 py-4 border-b flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -367,7 +367,7 @@ export default function Financeiro() {
                     </TableRow>
                   ) : (
                     expenses.map((e) => (
-                      <TableRow key={e.id}>
+                      <TableRow key={e.id} className="transition-colors hover:bg-muted/50">
                         <TableCell>
                           <div className="flex flex-col text-xs">
                             <span className="font-semibold text-foreground">{e.supplier}</span>

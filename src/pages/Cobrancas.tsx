@@ -297,7 +297,7 @@ export default function Cobrancas() {
                   </TableRow>
                 ) : (
                   filteredInvoices.map((inv) => (
-                    <TableRow key={inv.id}>
+                    <TableRow key={inv.id} className="transition-colors hover:bg-muted/50">
                       <TableCell className="font-mono text-xs font-semibold">
                         {inv.invoice_number}
                       </TableCell>
@@ -320,7 +320,7 @@ export default function Cobrancas() {
                       <TableCell className="text-xs whitespace-nowrap">{inv.due_date}</TableCell>
                       <TableCell>
                         {inv.status === 'PAID' ? (
-                          <Badge variant="default" className="bg-emerald-600 text-white">
+                          <Badge variant="default" className="bg-primary text-primary-foreground">
                             Pago
                           </Badge>
                         ) : inv.status === 'OVERDUE' ? (
@@ -334,8 +334,8 @@ export default function Cobrancas() {
                       <TableCell className="text-xs">
                         {inv.renewal_status === 'RENEWED' ? (
                           <Badge
-                            variant="secondary"
-                            className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            variant="outline"
+                            className="border-primary/40 bg-primary/10 text-primary"
                           >
                             Renovado
                           </Badge>
@@ -367,7 +367,7 @@ export default function Cobrancas() {
                             <Button
                               variant="default"
                               size="sm"
-                              className="h-8 gap-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                              className="h-8 gap-1 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
                               disabled={renewingId === inv.id}
                               onClick={() => handleConfirmAndRenew(inv)}
                               aria-label={`Confirmar pagamento e renovar fatura ${inv.invoice_number}`}
@@ -462,7 +462,7 @@ export default function Cobrancas() {
             </Button>
             {activeInvoice && (
               <Button
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1"
                 onClick={() => {
                   setPixModalOpen(false)
                   handleConfirmAndRenew(activeInvoice)

@@ -167,8 +167,8 @@ export default function Clientes() {
     if (isTrial || status === 'TRIAL') {
       return (
         <Badge
-          variant="secondary"
-          className="bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300"
+          variant="outline"
+          className="border-cyan-500/40 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300"
         >
           Teste
         </Badge>
@@ -176,7 +176,7 @@ export default function Clientes() {
     }
     if (status === 'ACTIVE') {
       return (
-        <Badge variant="default" className="bg-emerald-600 text-white">
+        <Badge variant="default" className="bg-primary text-primary-foreground">
           Ativo
         </Badge>
       )
@@ -198,7 +198,7 @@ export default function Clientes() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="gradient-text text-2xl font-bold tracking-tight text-foreground">
             Clientes da Árvore Direta
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -213,7 +213,7 @@ export default function Clientes() {
       </div>
 
       {/* Barra de Filtros e Busca */}
-      <Card>
+      <Card className="glass-card">
         <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1">
             <Label htmlFor="search-input" className="text-xs">
@@ -270,7 +270,7 @@ export default function Clientes() {
       </Card>
 
       {/* Tabela de Clientes */}
-      <Card>
+      <Card className="glass-card card-hover">
         <CardHeader className="px-6 py-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -325,7 +325,7 @@ export default function Clientes() {
                   </TableRow>
                 ) : (
                   filteredClients.map((client) => (
-                    <TableRow key={client.id} className="hover:bg-muted/50">
+                    <TableRow key={client.id} className="transition-colors hover:bg-muted/50">
                       <TableCell className="font-medium">
                         <div className="flex flex-col">
                           <span className="font-mono text-sm">{client.username}</span>
