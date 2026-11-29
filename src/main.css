@@ -219,6 +219,17 @@
     }
   }
 
+  @keyframes fade-in-left {
+    from {
+      transform: translateX(-10px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
   @keyframes float {
     0%,
     100% {
@@ -286,5 +297,25 @@
 
   .animate-spotlight {
     animation: spotlight 2s ease forwards;
+  }
+}
+
+/* Backstop de movimento reduzido: garante estado final imediato fora dos
+    utilitários motion-safe e mantém spinners de carregamento girando. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }
