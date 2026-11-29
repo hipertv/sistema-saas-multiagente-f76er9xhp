@@ -25,6 +25,7 @@ import {
   Moon,
   Zap,
 } from 'lucide-react'
+import { UsersRound, Bot, MessagesSquare, Mic, Cpu } from 'lucide-react'
 import { triggerSigmaSync } from '@/services/sigma'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -37,6 +38,11 @@ const navLinks = [
   { to: '/cobrancas', label: 'Cobranças & Pix', icon: Receipt },
   { to: '/financeiro', label: 'Financeiro', icon: DollarSign },
   { to: '/relatorio-vendas', label: 'Relatório de Vendas', icon: BarChart3 },
+  { to: '/crm', label: 'CRM', icon: UsersRound },
+  { to: '/sdr', label: 'SDR Inteligente', icon: Bot },
+  { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare },
+  { to: '/atendimento-audio', label: 'Áudio', icon: Mic },
+  { to: '/motores-ia', label: 'Motores IA', icon: Cpu },
   { to: '/auditoria', label: 'Auditoria', icon: Shield },
   { to: '/configuracoes', label: 'Configurações', icon: Settings },
 ]
@@ -52,6 +58,11 @@ const navGlow = [
   'group-hover:text-violet-400',
   'group-hover:text-orange-400',
   'group-hover:text-fuchsia-400',
+  'group-hover:text-sky-400',
+  'group-hover:text-lime-400',
+  'group-hover:text-fuchsia-400',
+  'group-hover:text-violet-400',
+  'group-hover:text-amber-400',
 ]
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {

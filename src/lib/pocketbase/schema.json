@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T21:15:56.340Z",
+  "generatedAt": "2026-11-29T21:28:26.168Z",
   "collections": [
     {
       "name": "users",
@@ -964,6 +964,554 @@
         "CREATE INDEX idx_audit_action ON audit_logs (action)",
         "CREATE INDEX idx_audit_created ON audit_logs (created DESC)"
       ]
+    },
+    {
+      "name": "crm_leads",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "whatsapp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "interest_plan",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "stage",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["NOVO", "CONTATO", "PROPOSTA", "NEGOCIACAO", "GANHO", "PERDIDO"]
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "estimated_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "qualified",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "next_followup_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lost_reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "converted_client_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_crm_leads_stage ON crm_leads (stage)",
+        "CREATE INDEX idx_crm_leads_whatsapp ON crm_leads (whatsapp)"
+      ]
+    },
+    {
+      "name": "lead_interactions",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "lead_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "channel",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["MANUAL", "WHATSAPP", "AUDIO", "SDR"]
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["IN", "OUT"]
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["NOTE", "MESSAGE", "AI_RESPONSE", "STAGE_CHANGE", "FOLLOWUP"]
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_lead_inter_lead ON lead_interactions (lead_id)"]
+    },
+    {
+      "name": "sdr_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "lead_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contact",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "qualified",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ai_response",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "next_followup_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw_analysis",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_sdr_logs_lead ON sdr_logs (lead_id)"]
+    },
+    {
+      "name": "agent_conversations",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "contact_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "contact_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contact_whatsapp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "agent_slug",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["vendas-atendente", "suporte-atendente", "financeiro-atendente"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["OPEN", "HANDOFF_HUMAN", "CLOSED"]
+        },
+        {
+          "name": "last_message_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "unread_count",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_agent_conv_contact ON agent_conversations (contact_id)"]
+    },
+    {
+      "name": "agent_messages",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "conversation_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "role",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["user", "assistant", "system", "human_agent"]
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["TEXT", "AUDIO_TRANSCRIPTION", "AUDIO_REPLY"]
+        },
+        {
+          "name": "author_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_agent_msg_conv ON agent_messages (conversation_id)"]
+    },
+    {
+      "name": "contacts",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "whatsapp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_client",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_contacts_whatsapp ON contacts (whatsapp)"]
+    },
+    {
+      "name": "ai_settings",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "llm_provider",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["GEMINI", "OPENAI"]
+        },
+        {
+          "name": "openai_api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "openai_model",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "gemini_api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "gemini_model",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sdr_system_prompt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vendas_system_prompt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "suporte_system_prompt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "financeiro_system_prompt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evolution_api_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evolution_api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evolution_instance",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "elevenlabs_api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "audio_reply_enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
     }
   ]
 }

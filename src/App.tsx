@@ -13,6 +13,12 @@ import Financeiro from '@/pages/Financeiro'
 import RelatorioVendas from '@/pages/RelatorioVendas'
 import Auditoria from '@/pages/Auditoria'
 import Configuracoes from '@/pages/Configuracoes'
+import Crm from '@/pages/Crm'
+import Sdr from '@/pages/Sdr'
+import Atendimento from '@/pages/Atendimento'
+import AtendimentoAudio from '@/pages/AtendimentoAudio'
+import MotoresIA from '@/pages/MotoresIA'
+import Checkout from '@/pages/Checkout'
 import NotFound from '@/pages/NotFound'
 
 export default function App() {
@@ -33,6 +39,12 @@ export default function App() {
               <Route path="/relatorio-vendas" element={<RelatorioVendas />} />
               <Route path="/auditoria" element={<Auditoria />} />
               <Route path="/configuracoes" element={<Configuracoes />} />
+              <Route path="/crm" element={<Crm />} />
+              <Route path="/sdr" element={<Sdr />} />
+              <Route path="/atendimento" element={<Atendimento />} />
+              <Route path="/atendimento-audio" element={<AtendimentoAudio />} />
+              <Route path="/motores-ia" element={<MotoresIA />} />
+              <Route path="/checkout" element={<Checkout />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
