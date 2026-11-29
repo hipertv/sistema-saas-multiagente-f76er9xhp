@@ -10,6 +10,7 @@ import Revendedores from '@/pages/Revendedores'
 import PlanosServidores from '@/pages/PlanosServidores'
 import Cobrancas from '@/pages/Cobrancas'
 import Financeiro from '@/pages/Financeiro'
+import RelatorioVendas from '@/pages/RelatorioVendas'
 import Auditoria from '@/pages/Auditoria'
 import Configuracoes from '@/pages/Configuracoes'
 import NotFound from '@/pages/NotFound'
@@ -29,6 +30,7 @@ export default function App() {
               <Route path="/planos-servidores" element={<PlanosServidores />} />
               <Route path="/cobrancas" element={<Cobrancas />} />
               <Route path="/financeiro" element={<Financeiro />} />
+              <Route path="/relatorio-vendas" element={<RelatorioVendas />} />
               <Route path="/auditoria" element={<Auditoria />} />
               <Route path="/configuracoes" element={<Configuracoes />} />
             </Route>

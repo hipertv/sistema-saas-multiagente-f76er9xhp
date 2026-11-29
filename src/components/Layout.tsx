@@ -11,6 +11,7 @@ import {
   Server,
   Receipt,
   DollarSign,
+  BarChart3,
   Settings,
   LogOut,
   Menu,
@@ -35,6 +36,7 @@ const navLinks = [
   { to: '/planos-servidores', label: 'Planos & Servidores', icon: Server },
   { to: '/cobrancas', label: 'Cobranças & Pix', icon: Receipt },
   { to: '/financeiro', label: 'Financeiro', icon: DollarSign },
+  { to: '/relatorio-vendas', label: 'Relatório de Vendas', icon: BarChart3 },
   { to: '/auditoria', label: 'Auditoria', icon: Shield },
   { to: '/configuracoes', label: 'Configurações', icon: Settings },
 ]
@@ -48,6 +50,7 @@ const navGlow = [
   'group-hover:text-rose-400',
   'group-hover:text-lime-400',
   'group-hover:text-violet-400',
+  'group-hover:text-orange-400',
   'group-hover:text-fuchsia-400',
 ]
 
