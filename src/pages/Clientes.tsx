@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getClients } from '@/services/data'
+import { isQuickFilter, matchesQuickFilter } from '@/lib/dashboardMetrics'
 import type { Client } from '@/types/iptv'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -59,6 +61,11 @@ export default function Clientes() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [serverFilter, setServerFilter] = useState('ALL')
+
+  // Filtro rápido vindo dos tiles do dashboard (?filtro=conexoes | vence-hoje | vence-5d)
+  const [searchParams] = useSearchParams()
+  const quickParam = searchParams.get('filtro')
+  const quickFilter = isQuickFilter(quickParam) ? quickParam : null
 
   // Modal detalhe
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
@@ -121,9 +128,11 @@ export default function Clientes() {
 
       const matchServer = serverFilter === 'ALL' ? true : c.server_name === serverFilter
 
-      return matchSearch && matchStatus && matchServer
+      const matchQuick = quickFilter ? matchesQuickFilter(c, quickFilter) : true
+
+      return matchSearch && matchStatus && matchServer && matchQuick
     })
-  }, [clients, searchTerm, statusFilter, serverFilter])
+  }, [clients, searchTerm, statusFilter, serverFilter, quickFilter])
 
   function handleOpenInvoiceModal(client: Client) {
     setSelectedClient(client)

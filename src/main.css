@@ -4,28 +4,29 @@
 
 @layer base {
   :root {
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 9% 7%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 9% 8%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 16 100% 55%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 6% 12%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 6% 12%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 326 100% 60%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84% 55%;
+    /* Grafite neutro + acento único âmbar (citrino quente) */
+    --background: 220 8% 5%;
+    --foreground: 40 10% 96%;
+    --card: 220 6% 8.5%;
+    --card-foreground: 40 10% 96%;
+    --popover: 220 6% 10%;
+    --popover-foreground: 40 10% 96%;
+    --primary: 43 96% 56%;
+    --primary-foreground: 220 10% 6%;
+    --secondary: 220 5% 13%;
+    --secondary-foreground: 40 10% 96%;
+    --muted: 220 5% 13%;
+    --muted-foreground: 220 5% 62%;
+    --accent: 220 5% 15%;
+    --accent-foreground: 40 10% 96%;
+    --destructive: 0 72% 58%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 6% 15%;
-    --input: 240 6% 15%;
-    --ring: 16 100% 55%;
-    --radius: 1rem;
-    --sidebar: 240 12% 5%;
-    --sidebar-foreground: 0 0% 98%;
+    --border: 220 5% 14%;
+    --input: 220 5% 16%;
+    --ring: 43 96% 56%;
+    --radius: 0.875rem;
+    --sidebar: 220 7% 6.5%;
+    --sidebar-foreground: 40 10% 96%;
   }
 
   * {
@@ -47,7 +48,16 @@
 
   /* Texto com gradiente multi-cor para títulos de destaque */
   .gradient-text {
-    @apply bg-gradient-to-r from-orange-400 via-fuchsia-500 to-violet-500 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-amber-200 via-amber-400 to-amber-600 bg-clip-text text-transparent;
+  }
+
+  /* Esconde a barra de rolagem mantendo a área rolável (ex.: menu em telas baixas) */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   /* Variante lima → laranja para números-chave */
@@ -57,7 +67,7 @@
 
   /* Botão primário bold (usado com variant custom "bold") */
   .btn-bold {
-    @apply text-white border-0 bg-gradient-to-r from-orange-500 via-rose-500 to-fuchsia-600 hover:from-orange-400 hover:via-rose-400 hover:to-fuchsia-500 shadow-lg shadow-rose-500/25 hover:shadow-rose-500/40 hover:shadow-xl transition-all duration-200 hover:-translate-y-px active:translate-y-0;
+    @apply border-0 bg-gradient-to-b from-amber-300 to-amber-500 text-neutral-950 font-semibold shadow-md shadow-amber-500/10 hover:from-amber-200 hover:to-amber-400 transition-all duration-200 active:translate-y-px;
   }
 
   /* Card base do tema: fundo sólido escuro, borda viva e canto generoso */
@@ -67,10 +77,10 @@
 
   /* Card interativo: levanta e colore a borda ao passar o mouse */
   .card-hover {
-    @apply transition-all duration-300 hover:-translate-y-1 hover:border-orange-500/50 hover:shadow-xl hover:shadow-orange-500/10;
+    @apply transition-colors duration-200 hover:border-amber-500/40 hover:bg-card/80;
   }
   .card-hover:focus-visible {
-    @apply -translate-y-1 border-orange-500/50 shadow-xl shadow-orange-500/10;
+    @apply border-amber-500/40;
     outline: none;
   }
 
@@ -91,7 +101,7 @@
 
   /* Pílula ativa da sidebar: gradiente vibrante + glow */
   .nav-pill-active {
-    @apply text-white bg-gradient-to-r from-orange-500 via-rose-500 to-fuchsia-600 shadow-lg shadow-rose-500/30;
+    @apply bg-primary/10 text-primary;
   }
 
   /* Track da barra de rolagem (usada com .scrollbar-thin) */

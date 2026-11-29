@@ -3,6 +3,7 @@ import type { Config } from 'tailwindcss'
 import animatePlugin from 'tailwindcss-animate'
 import typographyPlugin from '@tailwindcss/typography'
 import aspectRatioPlugin from '@tailwindcss/aspect-ratio'
+import colors from 'tailwindcss/colors'
 
 export default {
   darkMode: ['class'],
@@ -31,6 +32,14 @@ export default {
         display: ['SF Pro Display', 'Inter var', 'system-ui', 'sans-serif'],
       },
       colors: {
+        // Paleta legada (laranja/fúcsia/lima/rosa/violeta) remapeada para o novo tema:
+        // acento único âmbar, semântica verde (positivo) e vermelha (negativo), neutros grafite.
+        orange: colors.amber,
+        fuchsia: colors.amber,
+        purple: colors.zinc,
+        violet: colors.zinc,
+        lime: colors.emerald,
+        rose: colors.red,
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

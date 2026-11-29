@@ -18,182 +18,192 @@ import {
   Tv,
   RefreshCw,
   Shield,
-  ChevronsLeft,
-  ChevronsRight,
   X,
   Sun,
   Moon,
-  Zap,
+  UsersRound,
+  Bot,
+  MessagesSquare,
+  Mic,
+  Cpu,
+  ShoppingCart,
 } from 'lucide-react'
-import { UsersRound, Bot, MessagesSquare, Mic, Cpu } from 'lucide-react'
 import { triggerSigmaSync } from '@/services/sigma'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
-const navLinks = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/clientes', label: 'Clientes', icon: Users },
-  { to: '/revendedores', label: 'Revendedores', icon: Network },
-  { to: '/planos-servidores', label: 'Planos & Servidores', icon: Server },
-  { to: '/cobrancas', label: 'Cobranças & Pix', icon: Receipt },
-  { to: '/financeiro', label: 'Financeiro', icon: DollarSign },
-  { to: '/relatorio-vendas', label: 'Relatório de Vendas', icon: BarChart3 },
-  { to: '/crm', label: 'CRM', icon: UsersRound },
-  { to: '/sdr', label: 'SDR Inteligente', icon: Bot },
-  { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare },
-  { to: '/atendimento-audio', label: 'Áudio', icon: Mic },
-  { to: '/motores-ia', label: 'Motores IA', icon: Cpu },
-  { to: '/auditoria', label: 'Auditoria', icon: Shield },
-  { to: '/configuracoes', label: 'Configurações', icon: Settings },
+// Itens agrupados: 15 seções em 4 grupos, linhas compactas para caber sem rolagem
+const navGroups = [
+  {
+    label: 'Visão geral',
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Operação',
+    items: [
+      { to: '/clientes', label: 'Clientes', icon: Users },
+      { to: '/revendedores', label: 'Revendedores', icon: Network },
+      { to: '/planos-servidores', label: 'Planos & Servidores', icon: Server },
+      { to: '/cobrancas', label: 'Cobranças & Pix', icon: Receipt },
+      { to: '/financeiro', label: 'Financeiro', icon: DollarSign },
+      { to: '/relatorio-vendas', label: 'Relatório de Vendas', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'Comercial & IA',
+    items: [
+      { to: '/crm', label: 'CRM', icon: UsersRound },
+      { to: '/sdr', label: 'SDR Inteligente', icon: Bot },
+      { to: '/atendimento', label: 'Atendimento', icon: MessagesSquare },
+      { to: '/atendimento-audio', label: 'Áudio', icon: Mic },
+      { to: '/motores-ia', label: 'Motores IA', icon: Cpu },
+      { to: '/checkout', label: 'Checkout', icon: ShoppingCart },
+    ],
+  },
+  {
+    label: 'Sistema',
+    items: [
+      { to: '/auditoria', label: 'Auditoria', icon: Shield },
+      { to: '/configuracoes', label: 'Configurações', icon: Settings },
+    ],
+  },
 ]
 
-// Cor de destaque de cada item (hover: o ícone acende na cor da seção)
-const navGlow = [
-  'group-hover:text-orange-400',
-  'group-hover:text-lime-400',
-  'group-hover:text-fuchsia-400',
-  'group-hover:text-orange-400',
-  'group-hover:text-rose-400',
-  'group-hover:text-lime-400',
-  'group-hover:text-violet-400',
-  'group-hover:text-orange-400',
-  'group-hover:text-fuchsia-400',
-  'group-hover:text-sky-400',
-  'group-hover:text-lime-400',
-  'group-hover:text-fuchsia-400',
-  'group-hover:text-violet-400',
-  'group-hover:text-amber-400',
-]
-
-function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <nav aria-label="Menu principal" className="flex flex-col gap-1.5 px-3">
-      {navLinks.map((item, i) => {
-        const Icon = item.icon
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            onClick={onNavigate}
-            title={collapsed ? item.label : undefined}
-            style={{ animationDelay: `${i * 30}ms` }}
-            className={({ isActive }) =>
-              cn(
-                'group relative flex items-center gap-3 rounded-2xl text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                'transition-all duration-200 ease-out',
-                'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-3 motion-safe:duration-500 motion-safe:fill-mode-both',
-                collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2.5',
-                isActive
-                  ? 'nav-pill-active hover:-translate-y-px hover:shadow-rose-500/50'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground hover:translate-x-1',
-              )
-            }
+    <nav aria-label="Menu principal" className="flex flex-col gap-2.5 px-3">
+      {navGroups.map((group) => (
+        <div
+          key={group.label}
+          role="group"
+          aria-label={group.label}
+          className="flex flex-col gap-0.5"
+        >
+          <p
+            aria-hidden="true"
+            className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70"
           >
-            {({ isActive }) => (
-              <>
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    'size-4 shrink-0 transition-all duration-200',
+            {group.label}
+          </p>
+          {group.items.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  cn(
+                    'relative flex h-7 items-center gap-2.5 rounded-md px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
-                      ? 'text-white drop-shadow-[0_0_8px_rgb(255_255_255/0.5)]'
-                      : cn('group-hover:scale-110 group-active:scale-95', navGlow[i]),
-                  )}
-                />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-                {!collapsed && isActive && (
-                  <Zap
-                    aria-hidden="true"
-                    className="ml-auto size-3.5 fill-white/90 text-white/90 motion-safe:animate-pulse"
-                  />
+                      ? 'nav-pill-active'
+                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary"
+                      />
+                    )}
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </>
                 )}
-              </>
-            )}
-          </NavLink>
-        )
-      })}
+              </NavLink>
+            )
+          })}
+        </div>
+      ))}
     </nav>
   )
 }
 
-function UserBlock({
-  collapsed,
-  name,
-  onLogout,
-}: {
-  collapsed?: boolean
-  name?: string
-  onLogout: () => void
-}) {
-  return (
-    <div className="border-t border-border/60 p-3">
-      <div
-        className={cn(
-          'group flex items-center gap-3 rounded-2xl bg-muted/40 p-2 ring-1 ring-inset ring-border/60 transition-all duration-200 hover:bg-muted/70 hover:ring-orange-500/40',
-          collapsed && 'justify-center',
-        )}
-      >
-        <div className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 via-rose-500 to-fuchsia-600 text-sm font-extrabold text-white shadow-lg shadow-rose-500/40">
-          {(name || 'A').charAt(0).toUpperCase()}
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-lime-400 ring-2 ring-background"
-          />
-        </div>
-        {!collapsed && (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold text-foreground">{name || 'Administrador'}</p>
-            <p className="text-[11px] font-medium text-muted-foreground">Admin Geral</p>
-          </div>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onLogout}
-          className="size-8 shrink-0 text-muted-foreground transition-colors duration-200 hover:bg-destructive/15 hover:text-destructive"
-          aria-label="Sair da sessão administrativa"
-        >
-          <LogOut className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-function BrandMark({ collapsed }: { collapsed?: boolean }) {
-  return (
-    <Link
-      to="/dashboard"
-      className={cn(
-        'group flex items-center gap-2.5 px-5 py-4 font-extrabold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl',
-        collapsed && 'justify-center px-2',
-      )}
-    >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 via-rose-500 to-fuchsia-600 text-white shadow-lg shadow-rose-500/40 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6">
-        <Tv className="size-5" aria-hidden="true" />
-      </div>
-      {!collapsed && (
-        <span className="text-base tracking-tight leading-tight">
-          Gestor <span className="gradient-text">SaaS IPTV</span>
-        </span>
-      )}
-    </Link>
-  )
-}
-
-function ThemeToggle({ className }: { className?: string }) {
+function ThemeToggle() {
   const { theme, setTheme } = useTheme()
   return (
     <Button
       variant="ghost"
       size="icon"
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      className={cn('relative size-9 text-muted-foreground hover:text-foreground', className)}
+      className="relative size-7 text-muted-foreground hover:text-foreground"
       aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
     >
-      <Sun className="size-4 rotate-0 scale-100 transition-transform duration-300 dark:-rotate-90 dark:scale-0" />
-      <Moon className="absolute size-4 rotate-90 scale-0 transition-transform duration-300 dark:rotate-0 dark:scale-100" />
+      <Sun className="size-3.5 rotate-0 scale-100 transition-transform duration-300 dark:-rotate-90 dark:scale-0" />
+      <Moon className="absolute size-3.5 rotate-90 scale-0 transition-transform duration-300 dark:rotate-0 dark:scale-100" />
     </Button>
+  )
+}
+
+function SidebarFooter({
+  syncing,
+  onSync,
+  name,
+  onLogout,
+}: {
+  syncing: boolean
+  onSync: () => void
+  name?: string
+  onLogout: () => void
+}) {
+  return (
+    <div className="space-y-2 border-t border-border/60 p-3">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onSync}
+        disabled={syncing}
+        className="h-8 w-full gap-2 text-xs font-medium"
+        aria-label="Sincronizar dados do Sigma agora"
+      >
+        <RefreshCw
+          className={cn('size-3.5 shrink-0', syncing && 'animate-spin')}
+          aria-hidden="true"
+        />
+        {syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}
+      </Button>
+      <div className="flex items-center gap-2 rounded-lg bg-muted/40 p-1.5">
+        <div
+          aria-hidden="true"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+        >
+          {(name || 'A').charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold text-foreground">
+            {name || 'Administrador'}
+          </p>
+        </div>
+        <ThemeToggle />
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onLogout}
+          className="size-7 shrink-0 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+          aria-label="Sair da sessão administrativa"
+        >
+          <LogOut className="size-3.5" aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function BrandMark() {
+  return (
+    <Link
+      to="/"
+      className="flex h-14 items-center gap-2.5 px-5 font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+    >
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <Tv className="size-4" aria-hidden="true" />
+      </div>
+      <span className="text-sm tracking-tight leading-tight">Gestor SaaS IPTV</span>
+    </Link>
   )
 }
 
@@ -205,7 +215,6 @@ export default function Layout() {
   const navigate = useNavigate()
   const [syncing, setSyncing] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
     if (lastPath.current === pathname) return
@@ -259,61 +268,18 @@ export default function Layout() {
         Pular para o conteúdo
       </a>
 
-      {/* Sidebar fixa — desktop */}
-      <aside
-        className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border/60 bg-sidebar lg:flex transition-[width] duration-300 ease-out',
-          collapsed ? 'w-[72px]' : 'w-64',
-        )}
-      >
-        <BrandMark collapsed={collapsed} />
-
-        <div className="flex-1 overflow-y-auto py-2 scrollbar-thin">
-          <SidebarNav collapsed={collapsed} />
+      {/* Sidebar fixa — desktop: sem rolagem, tudo visível em telas ≥ 768px de altura */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col overflow-hidden border-r border-border/60 bg-sidebar lg:flex">
+        <BrandMark />
+        <div className="flex min-h-0 flex-1 flex-col justify-center overflow-hidden py-2">
+          <SidebarNav />
         </div>
-
-        <div className="px-3 pb-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleQuickSync}
-            disabled={syncing}
-            className={cn(
-              'w-full gap-2 rounded-xl text-xs font-semibold transition-all duration-200 hover:border-orange-500/50 hover:text-orange-300 hover:shadow-[0_0_20px_-4px_rgb(249_115_22/0.5)]',
-              collapsed && 'px-0',
-            )}
-            aria-label="Sincronizar dados do Sigma agora"
-          >
-            <RefreshCw
-              className={cn('size-3.5 shrink-0', syncing && 'animate-spin text-orange-400')}
-              aria-hidden="true"
-            />
-            {!collapsed && <span>{syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}</span>}
-          </Button>
-        </div>
-
-        <UserBlock collapsed={collapsed} name={user?.name} onLogout={logout} />
-
-        <div className="flex items-center border-t border-border/60 p-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCollapsed((c) => !c)}
-            className="flex-1 justify-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
-            aria-expanded={!collapsed}
-          >
-            {collapsed ? (
-              <ChevronsRight className="size-4" aria-hidden="true" />
-            ) : (
-              <>
-                <ChevronsLeft className="size-4" aria-hidden="true" />
-                Recolher
-              </>
-            )}
-          </Button>
-          <ThemeToggle />
-        </div>
+        <SidebarFooter
+          syncing={syncing}
+          onSync={handleQuickSync}
+          name={user?.name}
+          onLogout={logout}
+        />
       </aside>
 
       {/* Barra superior compacta — mobile/tablet: gaveta + sync */}
@@ -325,47 +291,33 @@ export default function Layout() {
                 <Menu className="size-5" aria-hidden="true" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-72 p-0 flex flex-col bg-sidebar">
-              <SheetHeader className="border-b border-border/60 p-0">
+            <SheetContent side="left" className="flex w-72 flex-col bg-sidebar p-0">
+              <SheetHeader className="flex-row items-center justify-between space-y-0 border-b border-border/60 pr-2">
                 <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
-                <div className="flex items-center justify-between pr-2">
-                  <BrandMark />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setMobileOpen(false)}
-                    aria-label="Fechar menu de navegação"
-                  >
-                    <X className="size-4" aria-hidden="true" />
-                  </Button>
-                </div>
+                <BrandMark />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Fechar menu de navegação"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
               </SheetHeader>
-              <div className="flex-1 overflow-y-auto py-2 scrollbar-thin">
+              <div className="flex-1 overflow-y-auto py-2">
                 <SidebarNav onNavigate={() => setMobileOpen(false)} />
               </div>
-              <div className="flex items-center gap-2 px-3 pb-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleQuickSync}
-                  disabled={syncing}
-                  className="flex-1 gap-2 rounded-xl text-xs font-semibold"
-                  aria-label="Sincronizar dados do Sigma agora"
-                >
-                  <RefreshCw
-                    className={cn('size-3.5 shrink-0', syncing && 'animate-spin text-orange-400')}
-                    aria-hidden="true"
-                  />
-                  <span>{syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}</span>
-                </Button>
-                <ThemeToggle />
-              </div>
-              <UserBlock name={user?.name} onLogout={logout} />
+              <SidebarFooter
+                syncing={syncing}
+                onSync={handleQuickSync}
+                name={user?.name}
+                onLogout={logout}
+              />
             </SheetContent>
           </Sheet>
 
-          <Link to="/dashboard" className="flex items-center gap-2 font-extrabold text-foreground">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 via-rose-500 to-fuchsia-600 text-white shadow-md shadow-rose-500/40">
+          <Link to="/" className="flex items-center gap-2 font-bold text-foreground">
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Tv className="size-4" aria-hidden="true" />
             </div>
             <span className="text-sm tracking-tight">Gestor SaaS IPTV</span>
@@ -377,13 +329,10 @@ export default function Layout() {
           size="sm"
           onClick={handleQuickSync}
           disabled={syncing}
-          className="gap-1.5 rounded-xl text-xs font-semibold"
+          className="gap-1.5 text-xs font-medium"
           aria-label="Sincronizar dados do Sigma agora"
         >
-          <RefreshCw
-            className={cn('size-3.5', syncing && 'animate-spin text-orange-400')}
-            aria-hidden="true"
-          />
+          <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} aria-hidden="true" />
           {syncing ? '…' : 'Sigma'}
         </Button>
       </header>
@@ -393,18 +342,14 @@ export default function Layout() {
         id="main"
         ref={mainRef}
         tabIndex={-1}
-        className={cn(
-          'flex min-h-dvh flex-col p-4 md:p-6 focus:outline-none lg:pl-0 transition-[margin] duration-300 ease-out',
-          collapsed ? 'lg:ml-[72px]' : 'lg:ml-64',
-        )}
+        className="flex min-h-dvh flex-col p-4 focus:outline-none md:p-6 lg:ml-60 lg:pl-8"
       >
         <div key={pathname} className="flex-1 page-enter">
           <Outlet />
         </div>
 
         <footer className="mt-8 border-t border-border/60 pt-3 text-center text-xs text-muted-foreground">
-          Gestor SaaS IPTV v1.0 • Conectado à API Sigma & Faturamento Mercado Pago Pix • Todos os
-          direitos reservados.
+          Gestor SaaS IPTV • Conectado à API Sigma & Faturamento Mercado Pago Pix
         </footer>
       </main>
     </div>
