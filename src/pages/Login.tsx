@@ -1,144 +1,160 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from '@/components/ui/card'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { ShieldCheck, Tv, Loader2, AlertCircle, Lock, Mail } from 'lucide-react'
+import { Loader2, Lock, User, Tv, ShieldCheck, Sparkles } from 'lucide-react'
+import { useTheme } from '@/components/ThemeProvider'
 
 export default function Login() {
-  const { login, isAuthenticated } = useAuth()
-  const navigate = useNavigate()
-
-  const [email, setEmail] = useState('falecomrickysilva@gmail.com')
-  const [password, setPassword] = useState('Skip@Pass')
+  const [form, setForm] = useState({ email: '', password: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    document.title = 'Acesso Administrador | Gestor SaaS IPTV'
-    if (isAuthenticated) {
-      navigate('/dashboard')
-    }
-  }, [isAuthenticated, navigate])
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { theme, setTheme } = useTheme()
+  const from = (location.state as any)?.from?.pathname || '/dashboard'
+  const { login } = useAuth()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setError(null)
     setLoading(true)
-
-    const res = await login(email, password)
-    setLoading(false)
-
-    if (res.success) {
-      navigate('/dashboard')
-    } else {
-      setError(res.error || 'Credenciais inválidas. Verifique seu e-mail e senha.')
+    setError(null)
+    try {
+      const res = await login(form.email, form.password)
+      if (!res.success) {
+        setError(res.error || 'E-mail ou senha incorretos.')
+        return
+      }
+      navigate(from, { replace: true })
+    } catch (err: any) {
+      setError(err?.message || 'E-mail ou senha incorretos.')
+    } finally {
+      setLoading(false)
     }
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-muted/40 p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">
-            <Tv className="size-8" aria-hidden="true" />
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background p-4">
+      {/* Orbes decorativos de fundo */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="glow-orb motion-safe:animate-float left-[8%] top-[12%] size-72 bg-violet-600/25" />
+        <div
+          className="glow-orb motion-safe:animate-float bottom-[10%] right-[10%] size-80 bg-cyan-500/20"
+          style={{ animationDelay: '-3s' }}
+        />
+        <div className="glow-orb left-1/2 top-1/2 size-96 -translate-x-1/2 -translate-y-1/2 bg-indigo-600/10" />
+      </div>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        className="absolute right-4 top-4 text-muted-foreground hover:text-foreground"
+        aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+      >
+        {theme === 'dark' ? '☀️' : '🌙'}
+      </Button>
+
+      <div className="w-full max-w-sm">
+        {/* Cartão de login com glass + gradiente */}
+        <div className="card-glow-top glass rounded-2xl border p-6 shadow-2xl shadow-violet-950/20 sm:p-8">
+          <div className="mb-6 flex flex-col items-center gap-3 text-center">
+            <div className="motion-safe:animate-fade-in-up flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-indigo-500 to-cyan-500 text-white shadow-xl shadow-violet-600/30">
+              <Tv className="size-7" aria-hidden="true" />
+            </div>
+            <div className="motion-safe:animate-fade-in-up" style={{ animationDelay: '60ms' }}>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
+                Gestor <span className="gradient-text">SaaS IPTV</span>
+              </h1>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Painel administrativo — conecte-se para continuar
+              </p>
+            </div>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Gestor SaaS IPTV</h1>
-          <p className="text-sm text-muted-foreground">
-            Painel profissional de gestão IPTV, integração Sigma e faturamento Pix
+
+          <form onSubmit={handleSubmit} className="space-y-4" style={{ animationDelay: '120ms' }}>
+            <div className="space-y-2">
+              <Label htmlFor="email" className="text-xs">
+                E-mail
+              </Label>
+              <div className="relative">
+                <User
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="voce@empresa.com"
+                  className="pl-9"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password" className="text-xs">
+                Senha
+              </Label>
+              <div className="relative">
+                <Lock
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  placeholder="••••••••"
+                  className="pl-9"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive animate-in fade-in slide-in-from-top-1"
+              >
+                {error}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="group relative mt-2 w-full overflow-hidden bg-gradient-to-r from-violet-600 to-cyan-500 font-semibold text-white shadow-lg shadow-violet-600/25 transition-all duration-300 hover:shadow-xl hover:shadow-violet-600/40 motion-safe:hover:scale-[1.02] active:scale-[0.98]"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Entrando…
+                </>
+              ) : (
+                <>
+                  <Sparkles
+                    className="size-4 transition-transform duration-300 group-hover:scale-110"
+                    aria-hidden="true"
+                  />
+                  Entrar no painel
+                </>
+              )}
+            </Button>
+          </form>
+
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+            <ShieldCheck className="size-3.5 text-emerald-500" aria-hidden="true" />
+            Autenticação segura via PocketBase
           </p>
         </div>
-
-        <Card className="border-border shadow-xl">
-          <CardHeader className="space-y-1">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
-              <CardTitle className="text-lg font-semibold">Acesso Restrito</CardTitle>
-            </div>
-            <CardDescription>
-              Apenas o administrador da operação tem permissão para acessar este painel.
-            </CardDescription>
-          </CardHeader>
-
-          <form onSubmit={handleSubmit} noValidate>
-            <CardContent className="space-y-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertCircle className="size-4" aria-hidden="true" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
-              <div className="space-y-2">
-                <Label htmlFor="email">E-mail do Administrador</Label>
-                <div className="relative">
-                  <Mail
-                    className="absolute left-3 top-3 size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    className="pl-9"
-                    placeholder="admin@gestor.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Senha de Acesso</Label>
-                </div>
-                <div className="relative">
-                  <Lock
-                    className="absolute left-3 top-3 size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    className="pl-9"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-
-            <CardFooter className="flex flex-col space-y-4">
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <>
-                    <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-                    Autenticando…
-                  </>
-                ) : (
-                  'Entrar no Painel'
-                )}
-              </Button>
-              <p className="text-xs text-center text-muted-foreground">
-                Credencial padrão pré-preenchida para seu primeiro login seguro.
-              </p>
-            </CardFooter>
-          </form>
-        </Card>
       </div>
     </div>
   )

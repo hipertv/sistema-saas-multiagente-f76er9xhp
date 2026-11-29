@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, NavLink, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import {
@@ -19,6 +20,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   X,
+  Sun,
+  Moon,
 } from 'lucide-react'
 import { triggerSigmaSync } from '@/services/sigma'
 import { toast } from 'sonner'
@@ -38,7 +41,7 @@ const navLinks = [
 function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   return (
     <nav aria-label="Menu principal" className="flex flex-col gap-1 px-3">
-      {navLinks.map((item) => {
+      {navLinks.map((item, i) => {
         const Icon = item.icon
         return (
           <NavLink
@@ -46,18 +49,41 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
             to={item.to}
             onClick={onNavigate}
             title={collapsed ? item.label : undefined}
+            style={{ animationDelay: `${i * 30}ms` }}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-lg text-sm font-medium transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'group relative flex items-center gap-3 rounded-xl text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'transition-all duration-200 ease-out',
+                'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-3 motion-safe:duration-500 motion-safe:fill-mode-both',
                 collapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2',
                 isActive
-                  ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  ? 'bg-gradient-to-r from-violet-600/25 to-cyan-500/10 text-foreground font-semibold shadow-[inset_0_1px_0_0_hsl(0_0%_100%/0.08)]'
+                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground hover:translate-x-0.5',
               )
             }
           >
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">{item.label}</span>}
+            {({ isActive }) => (
+              <>
+                {/* Pílula indicadora do item ativo (desliza/escala ao trocar de rota) */}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute left-0 top-1/2 w-1 -translate-y-1/2 rounded-r-full bg-gradient-to-b from-violet-500 to-cyan-400 transition-all duration-300',
+                    isActive ? 'h-6 opacity-100' : 'h-2 opacity-0',
+                  )}
+                />
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    'size-4 shrink-0 transition-all duration-200',
+                    isActive
+                      ? 'text-primary drop-shadow-[0_0_6px_hsl(258_90%_66%/0.6)]'
+                      : 'group-hover:scale-110 group-hover:text-primary',
+                  )}
+                />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </>
+            )}
           </NavLink>
         )
       })}
@@ -78,12 +104,16 @@ function UserBlock({
     <div className="border-t p-3">
       <div
         className={cn(
-          'flex items-center gap-3 rounded-lg bg-muted/50 p-2',
+          'group flex items-center gap-3 rounded-xl bg-muted/50 p-2 transition-colors duration-200 hover:bg-muted',
           collapsed && 'justify-center',
         )}
       >
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+        <div className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-cyan-500 text-sm font-bold text-white shadow-md shadow-violet-600/30">
           {(name || 'A').charAt(0).toUpperCase()}
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-0.5 -right-0.5 flex size-2.5 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-background"
+          />
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1">
@@ -97,7 +127,7 @@ function UserBlock({
           variant="ghost"
           size="icon"
           onClick={onLogout}
-          className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+          className="size-8 shrink-0 text-muted-foreground transition-colors duration-200 hover:bg-destructive/10 hover:text-destructive"
           aria-label="Sair da sessão administrativa"
         >
           <LogOut className="size-4" aria-hidden="true" />
@@ -112,19 +142,35 @@ function BrandMark({ collapsed }: { collapsed?: boolean }) {
     <Link
       to="/dashboard"
       className={cn(
-        'flex items-center gap-2.5 px-5 py-4 font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg',
+        'group flex items-center gap-2.5 px-5 py-4 font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg',
         collapsed && 'justify-center px-2',
       )}
     >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-500 to-cyan-500 text-white shadow-lg shadow-violet-600/30 transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
         <Tv className="size-5" aria-hidden="true" />
       </div>
       {!collapsed && (
         <span className="text-base tracking-tight leading-tight">
-          Gestor <span className="text-primary">SaaS IPTV</span>
+          Gestor <span className="gradient-text">SaaS IPTV</span>
         </span>
       )}
     </Link>
+  )
+}
+
+function ThemeToggle({ className }: { className?: string }) {
+  const { theme, setTheme } = useTheme()
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+      className={cn('relative size-9 text-muted-foreground hover:text-foreground', className)}
+      aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+    >
+      <Sun className="size-4 rotate-0 scale-100 transition-transform duration-300 dark:-rotate-90 dark:scale-0" />
+      <Moon className="absolute size-4 rotate-90 scale-0 transition-transform duration-300 dark:rotate-0 dark:scale-100" />
+    </Button>
   )
 }
 
@@ -193,13 +239,13 @@ export default function Layout() {
       {/* Sidebar fixa — desktop */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden flex-col border-r bg-card lg:flex',
+          'glass fixed inset-y-0 left-0 z-40 hidden flex-col border-r bg-sidebar lg:flex transition-[width] duration-300 ease-out',
           collapsed ? 'w-[72px]' : 'w-64',
         )}
       >
         <BrandMark collapsed={collapsed} />
 
-        <div className="flex-1 overflow-y-auto py-2">
+        <div className="flex-1 overflow-y-auto py-2 scrollbar-thin">
           <SidebarNav collapsed={collapsed} />
         </div>
 
@@ -209,11 +255,14 @@ export default function Layout() {
             size="sm"
             onClick={handleQuickSync}
             disabled={syncing}
-            className={cn('w-full gap-2 text-xs', collapsed && 'px-0')}
+            className={cn(
+              'w-full gap-2 text-xs transition-all duration-200 hover:border-primary/40 hover:shadow-[0_0_16px_-4px_hsl(258_90%_66%/0.4)]',
+              collapsed && 'px-0',
+            )}
             aria-label="Sincronizar dados do Sigma agora"
           >
             <RefreshCw
-              className={`size-3.5 shrink-0 ${syncing ? 'animate-spin text-primary' : ''}`}
+              className={cn('size-3.5 shrink-0', syncing && 'animate-spin text-primary')}
               aria-hidden="true"
             />
             {!collapsed && <span>{syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}</span>}
@@ -222,12 +271,12 @@ export default function Layout() {
 
         <UserBlock collapsed={collapsed} name={user?.name} onLogout={logout} />
 
-        <div className="border-t p-2">
+        <div className="flex items-center border-t p-2">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setCollapsed((c) => !c)}
-            className={cn('w-full justify-center gap-2 text-xs text-muted-foreground')}
+            className="flex-1 justify-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
             aria-label={collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
             aria-expanded={!collapsed}
           >
@@ -240,11 +289,12 @@ export default function Layout() {
               </>
             )}
           </Button>
+          <ThemeToggle />
         </div>
       </aside>
 
       {/* Barra superior compacta — mobile/tablet: gaveta + sync */}
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b bg-card px-4 shadow-sm lg:hidden">
+      <header className="glass sticky top-0 z-40 flex h-14 items-center justify-between border-b px-4 lg:hidden">
         <div className="flex items-center gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
@@ -252,7 +302,7 @@ export default function Layout() {
                 <Menu className="size-5" aria-hidden="true" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="left" className="w-72 p-0 flex flex-col">
+            <SheetContent side="left" className="w-72 p-0 flex flex-col bg-sidebar">
               <SheetHeader className="border-b p-0">
                 <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
                 <div className="flex items-center justify-between pr-2">
@@ -267,31 +317,32 @@ export default function Layout() {
                   </Button>
                 </div>
               </SheetHeader>
-              <div className="flex-1 overflow-y-auto py-2">
+              <div className="flex-1 overflow-y-auto py-2 scrollbar-thin">
                 <SidebarNav onNavigate={() => setMobileOpen(false)} />
               </div>
-              <div className="px-3 pb-2">
+              <div className="px-3 pb-2 flex items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleQuickSync}
                   disabled={syncing}
-                  className="w-full gap-2 text-xs"
+                  className="flex-1 gap-2 text-xs"
                   aria-label="Sincronizar dados do Sigma agora"
                 >
                   <RefreshCw
-                    className={`size-3.5 shrink-0 ${syncing ? 'animate-spin text-primary' : ''}`}
+                    className={cn('size-3.5 shrink-0', syncing && 'animate-spin text-primary')}
                     aria-hidden="true"
                   />
                   <span>{syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}</span>
                 </Button>
+                <ThemeToggle />
               </div>
               <UserBlock name={user?.name} onLogout={logout} />
             </SheetContent>
           </Sheet>
 
           <Link to="/dashboard" className="flex items-center gap-2 font-bold text-foreground">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-500 text-white">
               <Tv className="size-4" aria-hidden="true" />
             </div>
             <span className="text-sm tracking-tight">Gestor SaaS IPTV</span>
@@ -307,7 +358,7 @@ export default function Layout() {
           aria-label="Sincronizar dados do Sigma agora"
         >
           <RefreshCw
-            className={`size-3.5 ${syncing ? 'animate-spin text-primary' : ''}`}
+            className={cn('size-3.5', syncing && 'animate-spin text-primary')}
             aria-hidden="true"
           />
           {syncing ? '…' : 'Sigma'}
@@ -320,11 +371,11 @@ export default function Layout() {
         ref={mainRef}
         tabIndex={-1}
         className={cn(
-          'flex min-h-dvh flex-col p-4 md:p-6 focus:outline-none lg:pl-0',
+          'flex min-h-dvh flex-col p-4 md:p-6 focus:outline-none lg:pl-0 transition-[margin] duration-300 ease-out',
           collapsed ? 'lg:ml-[72px]' : 'lg:ml-64',
         )}
       >
-        <div className="flex-1">
+        <div key={pathname} className="flex-1 page-enter">
           <Outlet />
         </div>
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import {
   Area,
   AreaChart,
@@ -10,6 +10,7 @@ import {
   Pie,
   PieChart,
   ResponsiveContainer,
+  Sector,
   Tooltip,
   XAxis,
   YAxis,
@@ -31,9 +32,9 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  ACTIVE: 'hsl(142 71% 45%)',
+  ACTIVE: 'hsl(258 90% 66%)',
   EXPIRED: 'hsl(0 84% 60%)',
-  TRIAL: 'hsl(262 83% 58%)',
+  TRIAL: 'hsl(190 95% 50%)',
   BLOCKED: 'hsl(32 95% 44%)',
   INACTIVE: 'hsl(215 16% 47%)',
 }
@@ -43,28 +44,74 @@ const INVOICE_LABEL: Record<string, string> = {
   PENDING: 'Pendentes',
   OVERDUE: 'Vencidas',
   CANCELED: 'Canceladas',
+  CANCELLED: 'Canceladas',
 }
 
 const INVOICE_COLORS: Record<string, string> = {
-  PAID: 'hsl(142 71% 45%)',
-  PENDING: 'hsl(45 93% 47%)',
+  PAID: 'hsl(258 90% 66%)',
+  PENDING: 'hsl(190 95% 50%)',
   OVERDUE: 'hsl(0 84% 60%)',
   CANCELED: 'hsl(215 16% 47%)',
+  CANCELLED: 'hsl(215 16% 47%)',
+}
+
+const CHART_COLORS = {
+  received: 'hsl(258 90% 66%)',
+  spent: 'hsl(190 95% 50%)',
+  result: 'hsl(142 71% 45%)',
 }
 
 function EmptyChart({ height = 'h-72' }: { height?: string }) {
   return (
     <div
-      className={`${height} flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center`}
+      className={`${height} flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 text-center`}
       role="status"
     >
       <p className="text-sm font-medium text-muted-foreground">Sem dados</p>
-      <p className="max-w-[220px] text-xs text-muted-foreground">
+      <p className="max-w-[240px] text-xs text-muted-foreground">
         Sincronize para começar — os gráficos mostram apenas dados reais das suas coleções.
       </p>
     </div>
   )
 }
+
+function ChartFrame({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title: string
+  description: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Card
+      className={
+        'card-hover motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500 ' +
+        (className ?? '')
+      }
+    >
+      <CardHeader className="border-b px-6 py-4">
+        <CardTitle className="text-base font-semibold">{title}</CardTitle>
+        <CardDescription className="text-xs">{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="p-4">{children}</CardContent>
+    </Card>
+  )
+}
+
+const tooltipContentStyle = {
+  backgroundColor: 'hsl(var(--popover))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: '12px',
+  fontSize: '12px',
+  boxShadow: '0 8px 24px -8px rgb(0 0 0 / 0.35)',
+  color: 'hsl(var(--popover-foreground))',
+}
+
+const tooltipLabelStyle = { color: 'hsl(var(--muted-foreground))', fontWeight: 600 }
 
 export interface DashboardChartsProps {
   clients: Client[]
@@ -73,7 +120,14 @@ export interface DashboardChartsProps {
   expenses: Expense[]
 }
 
-export function DashboardCharts({ clients, invoices, payments, expenses }: DashboardChartsProps) {
+// Gráficos interativos do Dashboard — dados reais, tooltip rico e hover states
+export default function DashboardCharts({
+  clients,
+  invoices,
+  payments,
+  expenses,
+}: DashboardChartsProps) {
+  const [activePieIndex, setActivePieIndex] = useState<number | undefined>(undefined)
   const currentYear = new Date().getFullYear()
 
   const monthlySeries = useMemo(() => {
@@ -81,16 +135,16 @@ export function DashboardCharts({ clients, invoices, payments, expenses }: Dashb
     for (let m = 0; m < 12; m++) rows.set(m, { received: 0, expenses: 0 })
 
     for (const p of payments) {
-      const d = new Date(p.confirmed_at || p.created)
+      const d = new Date(p.confirmed_at || (p as any).created)
       if (d.getFullYear() !== currentYear) continue
       const row = rows.get(d.getMonth())
-      if (row) row.received += p.amount
+      if (row) row.received += p.amount || 0
     }
     for (const e of expenses) {
-      const d = new Date(e.paid_at || e.due_date || e.created)
+      const d = new Date((e as any).paid_at || (e as any).due_date || (e as any).created)
       if (d.getFullYear() !== currentYear) continue
       const row = rows.get(d.getMonth())
-      if (row) row.expenses += e.amount
+      if (row) row.expenses += e.amount || 0
     }
 
     return Array.from(rows.entries()).map(([month, r]) => ({
@@ -121,8 +175,8 @@ export function DashboardCharts({ clients, invoices, payments, expenses }: Dashb
   }, [invoices])
 
   const financialSummary = useMemo(() => {
-    const received = payments.reduce((acc, p) => acc + p.amount, 0)
-    const spent = expenses.reduce((acc, e) => acc + e.amount, 0)
+    const received = payments.reduce((acc, p) => acc + (p.amount || 0), 0)
+    const spent = expenses.reduce((acc, e) => acc + (e.amount || 0), 0)
     return [
       { name: 'Recebido', valor: Number(received.toFixed(2)) },
       { name: 'Despesas', valor: Number(spent.toFixed(2)) },
@@ -135,246 +189,253 @@ export function DashboardCharts({ clients, invoices, payments, expenses }: Dashb
   const hasClients = clients.length > 0
   const hasInvoices = invoices.length > 0
 
-  const tooltipStyle = {
-    backgroundColor: 'hsl(var(--popover))',
-    border: '1px solid hsl(var(--border))',
-    borderRadius: '8px',
-    fontSize: '12px',
-    color: 'hsl(var(--popover-foreground))',
-  }
-
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      {/* Gráfico 1: Recebimentos × Despesas por mês (área) */}
-      <Card className="lg:col-span-2 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-        <CardHeader className="px-6 py-4 border-b">
-          <CardTitle className="text-base font-semibold">Fluxo Financeiro {currentYear}</CardTitle>
-          <CardDescription className="text-xs">
-            Recebimentos confirmados × despesas, mês a mês.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          {hasPayments || hasExpenses ? (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={monthlySeries} margin={{ top: 10, right: 8, bottom: 0, left: 8 }}>
-                  <defs>
-                    <linearGradient id="grad-recebido" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(142 71% 45%)" stopOpacity={0.5} />
-                      <stop offset="95%" stopColor="hsl(142 71% 45%)" stopOpacity={0.05} />
-                    </linearGradient>
-                    <linearGradient id="grad-despesas" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(0 84% 60%)" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="hsl(0 84% 60%)" stopOpacity={0.05} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="hsl(var(--border))"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                    tickFormatter={BRL}
-                    tickLine={false}
-                    axisLine={false}
-                    width={72}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value: number, name: string) => [BRL(value), name]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Area
-                    type="monotone"
-                    dataKey="Recebido"
-                    stroke="hsl(142 71% 45%)"
-                    strokeWidth={2}
-                    fill="url(#grad-recebido)"
-                    animationDuration={900}
-                    animationEasing="ease-out"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="Despesas"
-                    stroke="hsl(0 84% 60%)"
-                    strokeWidth={2}
-                    fill="url(#grad-despesas)"
-                    animationDuration={1100}
-                    animationEasing="ease-out"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyChart />
-          )}
-        </CardContent>
-      </Card>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Gráfico 1: Recebimentos × Despesas por mês (área, tooltip interativo) */}
+      <ChartFrame
+        title={`Fluxo Financeiro ${currentYear}`}
+        description="Recebimentos confirmados × despesas, mês a mês."
+        className="lg:col-span-2"
+      >
+        {hasPayments || hasExpenses ? (
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthlySeries} margin={{ top: 10, right: 8, bottom: 0, left: 8 }}>
+                <defs>
+                  <linearGradient id="grad-recebido" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={CHART_COLORS.received} stopOpacity={0.45} />
+                    <stop offset="95%" stopColor={CHART_COLORS.received} stopOpacity={0.04} />
+                  </linearGradient>
+                  <linearGradient id="grad-despesas" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={CHART_COLORS.spent} stopOpacity={0.4} />
+                    <stop offset="95%" stopColor={CHART_COLORS.spent} stopOpacity={0.04} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  tickFormatter={BRL}
+                  tickLine={false}
+                  axisLine={false}
+                  width={72}
+                />
+                <Tooltip
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: '4 4' }}
+                  formatter={(value: number, name: string) => [BRL(value), name]}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
+                <Area
+                  type="monotone"
+                  dataKey="Recebido"
+                  stroke={CHART_COLORS.received}
+                  strokeWidth={2.5}
+                  fill="url(#grad-recebido)"
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+                  animationDuration={900}
+                  animationEasing="ease-out"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="Despesas"
+                  stroke={CHART_COLORS.spent}
+                  strokeWidth={2.5}
+                  fill="url(#grad-despesas)"
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: 'hsl(var(--background))' }}
+                  animationDuration={1100}
+                  animationEasing="ease-out"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <EmptyChart />
+        )}
+      </ChartFrame>
 
-      {/* Gráfico 2: Clientes por status (barras) */}
-      <Card className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-        <CardHeader className="px-6 py-4 border-b">
-          <CardTitle className="text-base font-semibold">Clientes por Status</CardTitle>
-          <CardDescription className="text-xs">
-            Distribuição atual da base de clientes.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          {hasClients ? (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={clientsByStatus}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, bottom: 0, left: 8 }}
+      {/* Gráfico 2: Clientes por status (barras com hover) */}
+      <ChartFrame title="Clientes por Status" description="Distribuição atual da base de clientes.">
+        {hasClients ? (
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={clientsByStatus}
+                layout="vertical"
+                margin={{ top: 4, right: 16, bottom: 0, left: 8 }}
+                barCategoryGap="28%"
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="hsl(var(--border))"
+                  horizontal={false}
+                />
+                <XAxis type="number" allowDecimals={false} hide />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={80}
+                />
+                <Tooltip
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
+                  formatter={(value: number) => [`${value} cliente(s)`, 'Total']}
+                />
+                <Bar
+                  dataKey="Clientes"
+                  radius={[0, 8, 8, 0]}
+                  animationDuration={800}
+                  animationEasing="ease-out"
                 >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="hsl(var(--border))"
-                    horizontal={false}
-                  />
-                  <XAxis type="number" allowDecimals={false} hide />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={78}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value: number) => [value, 'Clientes']}
-                  />
-                  <Bar
-                    dataKey="Clientes"
-                    radius={[0, 6, 6, 0]}
-                    animationDuration={800}
-                    animationEasing="ease-out"
-                  >
-                    {clientsByStatus.map((entry) => (
-                      <Cell
-                        key={entry.status}
-                        fill={STATUS_COLORS[entry.status] ?? 'hsl(var(--primary))'}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyChart />
-          )}
-        </CardContent>
-      </Card>
+                  {clientsByStatus.map((entry) => (
+                    <Cell
+                      key={entry.status}
+                      fill={STATUS_COLORS[entry.status] ?? 'hsl(var(--primary))'}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <EmptyChart />
+        )}
+      </ChartFrame>
 
-      {/* Gráfico 3: Distribuição de faturas (rosca) */}
-      <Card className="lg:col-span-2 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-        <CardHeader className="px-6 py-4 border-b">
-          <CardTitle className="text-base font-semibold">Faturas por Situação</CardTitle>
-          <CardDescription className="text-xs">
-            Proporção de faturas pagas, pendentes, vencidas e canceladas.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          {hasInvoices ? (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={invoicesByStatus}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={90}
-                    paddingAngle={3}
-                    animationDuration={900}
-                    animationEasing="ease-out"
-                  >
-                    {invoicesByStatus.map((entry) => (
-                      <Cell
-                        key={entry.status}
-                        fill={INVOICE_COLORS[entry.status] ?? 'hsl(var(--primary))'}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value: number, name: string) => [`${value} faturas`, name]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyChart />
-          )}
-        </CardContent>
-      </Card>
+      {/* Gráfico 3: Distribuição de faturas (rosca interativa com destaque de segmento) */}
+      <ChartFrame
+        title="Faturas por Situação"
+        description="Proporção de faturas pagas, pendentes, vencidas e canceladas."
+        className="lg:col-span-2"
+      >
+        {hasInvoices ? (
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={invoicesByStatus}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={58}
+                  outerRadius={92}
+                  paddingAngle={4}
+                  cornerRadius={6}
+                  activeIndex={activePieIndex}
+                  activeShape={renderActivePie}
+                  onMouseEnter={(_, i) => setActivePieIndex(i)}
+                  onMouseLeave={() => setActivePieIndex(undefined)}
+                  animationDuration={900}
+                  animationEasing="ease-out"
+                >
+                  {invoicesByStatus.map((entry) => (
+                    <Cell
+                      key={entry.status}
+                      fill={INVOICE_COLORS[entry.status] ?? 'hsl(var(--primary))'}
+                      stroke="hsl(var(--background))"
+                      strokeWidth={2}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  formatter={(value: number, name: string) => [`${value} fatura(s)`, name]}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <EmptyChart />
+        )}
+      </ChartFrame>
 
       {/* Gráfico 4: Resumo financeiro (recebido × despesas × resultado) */}
-      <Card className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-        <CardHeader className="px-6 py-4 border-b">
-          <CardTitle className="text-base font-semibold">Resumo Financeiro</CardTitle>
-          <CardDescription className="text-xs">
-            Comparativo geral: recebimentos, despesas e resultado líquido.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-4">
-          {hasPayments || hasExpenses ? (
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={financialSummary} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="hsl(var(--border))"
-                    vertical={false}
+      <ChartFrame
+        title="Resumo Financeiro"
+        description="Comparativo geral: recebimentos, despesas e resultado líquido."
+      >
+        {hasPayments || hasExpenses ? (
+          <div className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={financialSummary}
+                margin={{ top: 4, right: 8, bottom: 0, left: 8 }}
+                barCategoryGap="32%"
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
+                  tickFormatter={BRL}
+                  tickLine={false}
+                  axisLine={false}
+                  width={72}
+                />
+                <Tooltip
+                  contentStyle={tooltipContentStyle}
+                  labelStyle={tooltipLabelStyle}
+                  cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
+                  formatter={(value: number) => [BRL(value), 'Valor']}
+                />
+                <Bar
+                  dataKey="valor"
+                  radius={[8, 8, 0, 0]}
+                  animationDuration={800}
+                  animationEasing="ease-out"
+                >
+                  <Cell fill={CHART_COLORS.received} />
+                  <Cell fill={CHART_COLORS.spent} />
+                  <Cell
+                    fill={
+                      (financialSummary[2]?.valor ?? 0) >= 0
+                        ? CHART_COLORS.result
+                        : 'hsl(0 84% 60%)'
+                    }
                   />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
-                    tickFormatter={BRL}
-                    tickLine={false}
-                    axisLine={false}
-                    width={72}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(value: number) => [BRL(value), 'Valor']}
-                  />
-                  <Bar dataKey="valor" radius={[6, 6, 0, 0]} animationDuration={800}>
-                    <Cell fill="hsl(142 71% 45%)" />
-                    <Cell fill="hsl(0 84% 60%)" />
-                    <Cell
-                      fill={
-                        (financialSummary[2]?.valor ?? 0) >= 0
-                          ? 'hsl(221 83% 53%)'
-                          : 'hsl(0 84% 60%)'
-                      }
-                    />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <EmptyChart />
-          )}
-        </CardContent>
-      </Card>
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <EmptyChart />
+        )}
+      </ChartFrame>
     </div>
+  )
+}
+
+// Segmento da rosca que cresce e ganha brilho quando o cursor passa por cima
+function renderActivePie(props: any) {
+  return (
+    <g>
+      <Sector {...props} outerRadius={props.outerRadius + 8} />
+      <Sector
+        {...props}
+        innerRadius={props.innerRadius - 2}
+        outerRadius={props.outerRadius + 10}
+        fill={props.fill}
+        fillOpacity={0.25}
+        cornerRadius={props.cornerRadius}
+        paddingAngle={props.paddingAngle}
+      />
+    </g>
   )
 }

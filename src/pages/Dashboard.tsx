@@ -1,486 +1,387 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { getClients, getResellers, getPlans } from '@/services/data'
-import { getInvoices, getPayments, getExpenses } from '@/services/billing'
-import { getSettings } from '@/services/sigma'
-import type { Client, Reseller, Invoice, Payment, Expense, Settings } from '@/types/iptv'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { getClients, getResellers, getPlans, getServers, getAuditLogs } from '@/services/data'
+import { getPayments, getExpenses, getInvoices } from '@/services/billing'
+import type {
+  Client,
+  Reseller,
+  Plan,
+  Server,
+  AuditLog,
+  Invoice,
+  Payment,
+  Expense,
+} from '@/types/iptv'
+import { triggerSigmaSync } from '@/services/sigma'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAnimatedNumber } from '@/hooks/use-animated-number'
-import { DashboardCharts } from '@/components/dashboard/DashboardCharts'
 import {
   Users,
-  AlertTriangle,
-  Clock,
   Network,
+  Server as ServerIcon,
   Receipt,
-  DollarSign,
+  TrendingUp,
+  AlertCircle,
   RefreshCw,
-  ArrowRight,
-  Tv,
+  Activity,
+  ArrowUpRight,
+  Clock,
+  Wallet,
 } from 'lucide-react'
-import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import DashboardCharts from '@/components/dashboard/DashboardCharts'
+import { toast } from 'sonner'
 
-const staggerClass = (index: number) => {
-  const delays = [
-    '',
-    'motion-safe:delay-75',
-    'motion-safe:delay-150',
-    'motion-safe:delay-200',
-    'motion-safe:delay-300',
-    'motion-safe:delay-[350ms]',
-  ]
-  return delays[index] ?? delays[delays.length - 1]
-}
-
-function StatCard({
-  index,
-  title,
-  value,
-  icon,
-  iconClass,
-  valueClass,
-  footer,
-}: {
-  index: number
+interface StatCardDef {
   title: string
   value: number
-  icon: React.ReactNode
-  iconClass: string
-  valueClass?: string
-  footer: React.ReactNode
-}) {
-  const animated = useAnimatedNumber(value)
-  return (
-    <Card
-      className={cn(
-        'border-border motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500',
-        staggerClass(index),
-      )}
-    >
-      <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
-        <div className={cn('flex size-8 items-center justify-center rounded-lg', iconClass)}>
-          {icon}
-        </div>
-      </CardHeader>
-      <CardContent className="p-4 pt-0">
-        <div className={cn('text-2xl font-bold', valueClass)}>{Math.round(animated)}</div>
-        {footer}
-      </CardContent>
-    </Card>
-  )
+  format?: 'currency'
+  icon: React.ElementType
+  accent: string
+  iconBg: string
+  glow: string
+  href: string
+  footer: string
 }
 
-function MoneyCard({
-  index,
-  title,
-  value,
-  iconClass,
-  valueClass,
-  footer,
-}: {
-  index: number
-  title: string
-  value: number
-  iconClass: string
-  valueClass?: string
-  footer: React.ReactNode
-}) {
-  const animated = useAnimatedNumber(value)
-  return (
-    <Card
-      className={cn(
-        'border-border motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500',
-        staggerClass(index),
-      )}
-    >
-      <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
-        <div className={cn('flex size-8 items-center justify-center rounded-lg', iconClass)}>
-          <DollarSign className="size-4" aria-hidden="true" />
-        </div>
-      </CardHeader>
-      <CardContent className="p-4 pt-0">
-        <div className={cn('text-xl font-bold', valueClass)}>R$ {animated.toFixed(2)}</div>
-        {footer}
-      </CardContent>
-    </Card>
-  )
-}
-
+// Página Dashboard — visão geral animada e interativa (dados reais das coleções)
 export default function Dashboard() {
   const [clients, setClients] = useState<Client[]>([])
   const [resellers, setResellers] = useState<Reseller[]>([])
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [servers, setServers] = useState<Server[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
-  const [settings, setSettings] = useState<Settings | null>(null)
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
-    document.title = 'Dashboard Operacional | Gestor SaaS IPTV'
-    loadDashboardData()
-
-    const onSync = () => loadDashboardData()
-    window.addEventListener('iptv:sync_completed', onSync)
-    return () => window.removeEventListener('iptv:sync_completed', onSync)
+    document.title = 'Dashboard | Gestor SaaS IPTV'
+    loadData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function loadDashboardData() {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [c, r, inv, pay, exp, setts] = await Promise.all([
+      const [c, r, p, s, i, pay, exp, logs] = await Promise.all([
         getClients(),
         getResellers(),
+        getPlans(),
+        getServers(),
         getInvoices(),
         getPayments(),
         getExpenses(),
-        getSettings(),
+        getAuditLogs(),
       ])
       setClients(c)
       setResellers(r)
-      setInvoices(inv)
+      setPlans(p)
+      setServers(s)
+      setInvoices(i)
       setPayments(pay)
       setExpenses(exp)
-      setSettings(setts)
+      setAuditLogs(logs)
     } catch (err: any) {
-      toast.error('Erro ao atualizar dashboard: ' + (err?.message || 'Falha'))
+      toast.error('Erro ao carregar dados do dashboard: ' + (err?.message || 'Falha'))
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  const handleSync = useCallback(async () => {
+    setSyncing(true)
+    try {
+      const res = await triggerSigmaSync()
+      if (res.success) {
+        toast.success('Sincronização concluída!')
+        loadData()
+      } else {
+        toast.error('Erro na sincronização: ' + res.message)
+      }
+    } catch (err: any) {
+      toast.error('Falha ao sincronizar: ' + (err?.message || 'Falha'))
+    } finally {
+      setSyncing(false)
+    }
+  }, [loadData])
+
+  // Métricas derivadas — mesmas coleções reais, sem dado fictício
+  const statCards = useMemo<StatCardDef[]>(() => {
+    const openInvoices = invoices.filter((i) => i.status === 'PENDING' || i.status === 'OVERDUE')
+    const overdue = invoices.filter((i) => i.status === 'OVERDUE')
+    const totalReceived = payments.reduce((acc, p) => acc + (p.amount || 0), 0)
+    const totalExpenses = expenses.reduce((acc, e) => acc + (e.amount || 0), 0)
+    return [
+      {
+        title: 'Clientes Ativos',
+        value: clients.filter((c) => c.status === 'ACTIVE').length,
+        icon: Users,
+        accent: 'from-violet-600/20 to-violet-600/5',
+        iconBg: 'bg-violet-500/15 text-violet-500',
+        glow: 'hover:shadow-violet-500/25',
+        href: '/clientes',
+        footer: `${clients.length} clientes na base`,
+      },
+      {
+        title: 'Revendedores Ativos',
+        value: resellers.filter((r) => r.status === 'ACTIVE').length,
+        icon: Network,
+        accent: 'from-cyan-500/20 to-cyan-500/5',
+        iconBg: 'bg-cyan-500/15 text-cyan-500',
+        glow: 'hover:shadow-cyan-500/25',
+        href: '/revendedores',
+        footer: `${resellers.length} revendedores na base`,
+      },
+      {
+        title: 'Recebido (Pix)',
+        value: totalReceived,
+        format: 'currency',
+        icon: Receipt,
+        accent: 'from-emerald-500/20 to-emerald-500/5',
+        iconBg: 'bg-emerald-500/15 text-emerald-500',
+        glow: 'hover:shadow-emerald-500/25',
+        href: '/financeiro',
+        footer: `${payments.length} pagamento(s) confirmados`,
+      },
+      {
+        title: 'Resultado Líquido',
+        value: totalReceived - totalExpenses,
+        format: 'currency',
+        icon: TrendingUp,
+        accent: 'from-amber-500/20 to-amber-500/5',
+        iconBg: 'bg-amber-500/15 text-amber-500',
+        glow: 'hover:shadow-amber-500/25',
+        href: '/financeiro',
+        footer: 'Receita Pix − despesas registradas',
+      },
+      {
+        title: 'Faturas Abertas',
+        value: openInvoices.length,
+        icon: AlertCircle,
+        accent: 'from-orange-500/20 to-orange-500/5',
+        iconBg: 'bg-orange-500/15 text-orange-500',
+        glow: 'hover:shadow-orange-500/25',
+        href: '/cobrancas',
+        footer: `${overdue.length} em atraso`,
+      },
+      {
+        title: 'Planos / Servidores',
+        value: plans.length + servers.length,
+        icon: ServerIcon,
+        accent: 'from-indigo-500/20 to-indigo-500/5',
+        iconBg: 'bg-indigo-500/15 text-indigo-500',
+        glow: 'hover:shadow-indigo-500/25',
+        href: '/planos-servidores',
+        footer: `${plans.length} planos • ${servers.length} servidores`,
+      },
+    ]
+  }, [clients, resellers, invoices, payments, expenses, plans, servers])
+
+  const recentLogs = auditLogs.slice(0, 5)
+  const recentPayments = payments.slice(0, 5)
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-9 w-64" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Skeleton className="h-80 rounded-2xl" />
+          <Skeleton className="h-80 rounded-2xl" />
+        </div>
+      </div>
+    )
   }
-
-  // Cálculos do Dashboard (todos derivados das coleções reais)
-  const activeClients = useMemo(
-    () => clients.filter((c) => c.status === 'ACTIVE').length,
-    [clients],
-  )
-
-  const expiredClients = useMemo(
-    () => clients.filter((c) => c.status === 'EXPIRED').length,
-    [clients],
-  )
-
-  const trialClients = useMemo(
-    () => clients.filter((c) => c.is_trial || c.status === 'TRIAL').length,
-    [clients],
-  )
-
-  const totalResellers = resellers.length
-
-  // Cobranças do Dia (vencendo hoje ou criadas hoje)
-  const todayIso = new Date().toISOString().split('T')[0]
-  const todayInvoices = useMemo(() => {
-    return invoices.filter((i) => i.due_date === todayIso || i.created.startsWith(todayIso))
-  }, [invoices, todayIso])
-
-  const todayInvoicesAmount = useMemo(() => {
-    return todayInvoices.reduce((acc, i) => acc + i.amount, 0)
-  }, [todayInvoices])
-
-  // Resultado Financeiro Líquido
-  const totalReceived = useMemo(() => payments.reduce((acc, p) => acc + p.amount, 0), [payments])
-  const totalFees = useMemo(() => payments.reduce((acc, p) => acc + p.fee, 0), [payments])
-  const totalExpenses = useMemo(() => expenses.reduce((acc, e) => acc + e.amount, 0), [expenses])
-  const netResult = useMemo(
-    () => totalReceived - totalFees - totalExpenses,
-    [totalReceived, totalFees, totalExpenses],
-  )
-
-  const hasAnyData =
-    clients.length > 0 || invoices.length > 0 || payments.length > 0 || expenses.length > 0
-
-  const pendingInvoices = useMemo(
-    () => invoices.filter((i) => i.status === 'PENDING').slice(0, 5),
-    [invoices],
-  )
 
   return (
     <div className="space-y-6">
-      {/* Banner de Boas-vindas e Status */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 bg-card border rounded-xl shadow-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              Visão Geral da Operação IPTV
-            </h1>
-            <Badge
-              variant="outline"
-              className="text-xs bg-primary/5 text-primary border-primary/20"
-            >
-              v1.0 Produção
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {settings?.sigma_api_key
-              ? `Conectado ao Sigma • Última sincronização: ${settings.last_sync_at ? new Date(settings.last_sync_at).toLocaleString('pt-BR') : 'Pendente'}`
-              : 'Sigma não configurado. Adicione sua chave de acesso em Configurações para importar dados.'}
+      {/* Cabeçalho */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">Visão geral</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Bem-vindo de volta, <span className="gradient-text">gestor</span>
+          </h1>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+            Acompanhe clientes, revendedores, cobranças Pix e a saúde financeira da operação em
+            tempo real.
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadDashboardData} className="gap-2">
-            <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
-            Atualizar
-          </Button>
-          <Button size="sm" asChild>
-            <Link to="/cobrancas" className="gap-1.5">
-              <Receipt className="size-4" aria-hidden="true" />
-              Emitir Cobrança
-            </Link>
-          </Button>
-        </div>
+        <Button
+          onClick={handleSync}
+          variant="outline"
+          size="sm"
+          disabled={syncing}
+          className="gap-2 transition-all duration-200 hover:border-primary/40 hover:shadow-[0_0_16px_-4px_hsl(258_90%_66%/0.4)]"
+        >
+          <RefreshCw className={cn('size-4', syncing && 'animate-spin')} aria-hidden="true" />
+          {syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}
+        </Button>
       </div>
 
-      {/* Grid de Cards Principais do Dashboard */}
-      {loading && !hasAnyData ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i} className="border-border">
-              <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
-                <Skeleton className="h-3 w-24" />
-                <Skeleton className="size-8 rounded-lg" />
-              </CardHeader>
-              <CardContent className="p-4 pt-0">
-                <Skeleton className="h-7 w-16" />
-                <Skeleton className="mt-2 h-3 w-20" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          {/* Card 1: Clientes Ativos */}
-          <StatCard
-            index={0}
-            title="Clientes Ativos"
-            value={activeClients}
-            icon={<Users className="size-4" aria-hidden="true" />}
-            iconClass="bg-emerald-500/10 text-emerald-600"
-            footer={
-              <Link
-                to="/clientes"
-                className="text-[11px] text-primary hover:underline flex items-center gap-1 mt-1"
-              >
-                Ver lista ativa <ArrowRight className="size-3" aria-hidden="true" />
+      {/* Cards de estatísticas interativos */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {statCards.map((card, i) => (
+          <StatCard key={card.title} card={card} index={i} />
+        ))}
+      </div>
+
+      {/* Gráficos interativos */}
+      <DashboardCharts
+        clients={clients}
+        invoices={invoices}
+        payments={payments}
+        expenses={expenses}
+      />
+
+      {/* Atividade recente */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="card-hover group">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Activity className="size-4 text-primary" aria-hidden="true" />
+              Atividade recente
+            </CardTitle>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 text-xs text-muted-foreground"
+            >
+              <Link to="/auditoria">
+                Ver tudo
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
-            }
-          />
-
-          {/* Card 2: Clientes Vencidos */}
-          <StatCard
-            index={1}
-            title="Vencidos"
-            value={expiredClients}
-            icon={<AlertTriangle className="size-4" aria-hidden="true" />}
-            iconClass="bg-destructive/10 text-destructive"
-            valueClass="text-destructive"
-            footer={
-              <Link
-                to="/clientes"
-                className="text-[11px] text-destructive hover:underline flex items-center gap-1 mt-1"
-              >
-                Cobrar vencidos <ArrowRight className="size-3" aria-hidden="true" />
-              </Link>
-            }
-          />
-
-          {/* Card 3: Testes Ativos */}
-          <StatCard
-            index={2}
-            title="Testes Rápidos"
-            value={trialClients}
-            icon={<Clock className="size-4" aria-hidden="true" />}
-            iconClass="bg-purple-500/10 text-purple-600"
-            footer={<p className="text-[11px] text-muted-foreground mt-1">Potenciais conversões</p>}
-          />
-
-          {/* Card 4: Revendedores */}
-          <StatCard
-            index={3}
-            title="Revendedores"
-            value={totalResellers}
-            icon={<Network className="size-4" aria-hidden="true" />}
-            iconClass="bg-blue-500/10 text-blue-600"
-            footer={
-              <Link
-                to="/revendedores"
-                className="text-[11px] text-primary hover:underline flex items-center gap-1 mt-1"
-              >
-                Sub-revendas diretas <ArrowRight className="size-3" aria-hidden="true" />
-              </Link>
-            }
-          />
-
-          {/* Card 5: Cobranças do Dia */}
-          <StatCard
-            index={4}
-            title="Cobranças do Dia"
-            value={todayInvoices.length}
-            icon={<Receipt className="size-4" aria-hidden="true" />}
-            iconClass="bg-amber-500/10 text-amber-600"
-            footer={
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Total R$ {todayInvoicesAmount.toFixed(2)}
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {recentLogs.length === 0 && (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                Nenhum evento de auditoria registrado ainda.
               </p>
-            }
-          />
-
-          {/* Card 6: Resultado Líquido */}
-          <MoneyCard
-            index={5}
-            title="Resultado Líquido"
-            value={netResult}
-            iconClass={
-              netResult >= 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'
-            }
-            valueClass={netResult >= 0 ? 'text-primary' : 'text-destructive'}
-            footer={
-              <Link
-                to="/financeiro"
-                className="text-[11px] text-primary hover:underline flex items-center gap-1 mt-1"
+            )}
+            {recentLogs.map((log) => (
+              <div
+                key={log.id}
+                className="group/row flex items-start gap-3 rounded-xl border border-transparent bg-muted/40 p-2.5 transition-all duration-200 hover:border-border hover:bg-muted/70"
               >
-                Ver DRE <ArrowRight className="size-3" aria-hidden="true" />
+                <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Clock className="size-3.5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">{log.action}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {log.details || '—'} •{' '}
+                    {log.created_at ? new Date(log.created_at).toLocaleString('pt-BR') : ''}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="card-hover group">
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Wallet className="size-4 text-emerald-500" aria-hidden="true" />
+              Últimos recebimentos Pix
+            </CardTitle>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 text-xs text-muted-foreground"
+            >
+              <Link to="/financeiro">
+                Ver tudo
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
-            }
-          />
-        </div>
-      )}
-
-      {/* Gráficos com dados reais das coleções */}
-      {loading && !hasAnyData ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Skeleton className="lg:col-span-2 h-96 rounded-xl" />
-          <Skeleton className="h-96 rounded-xl" />
-          <Skeleton className="lg:col-span-2 h-96 rounded-xl" />
-          <Skeleton className="h-96 rounded-xl" />
-        </div>
-      ) : (
-        <DashboardCharts
-          clients={clients}
-          invoices={invoices}
-          payments={payments}
-          expenses={expenses}
-        />
-      )}
-
-      {/* Estado vazio global: base ainda sem nenhum dado */}
-      {!loading && !hasAnyData && (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-8 text-center motion-safe:animate-in motion-safe:fade-in duration-500">
-          <Tv className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm font-medium text-foreground">Sem dados — sincronize para começar</p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            Nenhuma informação encontrada nas coleções ainda. Configure o Sigma em Configurações e
-            execute uma sincronização, ou emita a primeira cobrança, para popular o dashboard.
-          </p>
-        </div>
-      )}
-
-      {/* Seções Inferiores: Faturas Pendentes e Atalhos */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          <Card className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-            <CardHeader className="px-6 py-4 border-b flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-semibold">
-                  Faturas Pendentes de Renovação
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Cobranças emitidas aguardando pagamento ou confirmação.
-                </CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" asChild className="text-xs gap-1">
-                <Link to="/cobrancas">
-                  Ver Todas <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3">
-              {pendingInvoices.length === 0 ? (
-                <div className="text-center py-6 text-xs text-muted-foreground">
-                  Nenhuma fatura pendente no momento. Todas as contas estão em dia!
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {recentPayments.length === 0 && (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                Nenhum pagamento confirmado ainda.
+              </p>
+            )}
+            {recentPayments.map((p) => (
+              <div
+                key={p.id}
+                className="flex items-start gap-3 rounded-xl border border-transparent bg-muted/40 p-2.5 transition-all duration-200 hover:border-border hover:bg-muted/70"
+              >
+                <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                  <Receipt className="size-3.5" aria-hidden="true" />
                 </div>
-              ) : (
-                pendingInvoices.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-muted/30"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-semibold">
-                          {inv.invoice_number}
-                        </span>
-                        <Badge variant="outline" className="text-[10px]">
-                          {inv.target_type === 'client'
-                            ? inv.client_username
-                            : inv.reseller_username}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">Vence em: {inv.due_date}</p>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-bold text-sm block">R$ {inv.amount.toFixed(2)}</span>
-                      <Link to="/cobrancas" className="text-[11px] text-primary hover:underline">
-                        Cobrar Pix
-                      </Link>
-                    </div>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Painel lateral: Integração e Ações Rápidas */}
-        <div className="space-y-4">
-          <Card className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 duration-500">
-            <CardHeader className="px-6 py-4 border-b">
-              <CardTitle className="text-base font-semibold">Status das Conexões</CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <Tv className="size-4 text-primary" aria-hidden="true" />
-                  <span>API Sigma IPTV</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">
+                    {p.payer_name || 'Cliente'}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {p.confirmed_at ? new Date(p.confirmed_at).toLocaleString('pt-BR') : '—'}
+                  </p>
                 </div>
-                <Badge variant={settings?.sigma_api_key ? 'default' : 'secondary'}>
-                  {settings?.sigma_api_key ? 'Conectado' : 'Desconectado'}
-                </Badge>
+                <span className="text-xs font-bold text-emerald-500">
+                  R$ {(p.amount || 0).toFixed(2)}
+                </span>
               </div>
-
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <DollarSign className="size-4 text-emerald-600" aria-hidden="true" />
-                  <span>Mercado Pago Pix</span>
-                </div>
-                <Badge variant={settings?.mp_access_token ? 'default' : 'secondary'}>
-                  {settings?.mp_access_token ? 'Pix Ativo' : 'Não configurado'}
-                </Badge>
-              </div>
-
-              <div className="border-t pt-3 mt-3 space-y-2">
-                <p className="text-xs font-semibold text-muted-foreground">Ações Recomendadas:</p>
-                <div className="flex flex-col gap-2">
-                  <Button variant="outline" size="sm" asChild className="justify-start text-xs">
-                    <Link to="/configuracoes">Configurar Chaves & Conexão</Link>
-                  </Button>
-                  <Button variant="outline" size="sm" asChild className="justify-start text-xs">
-                    <Link to="/clientes">Buscar e Filtrar Clientes</Link>
-                  </Button>
-                  <Button variant="outline" size="sm" asChild className="justify-start text-xs">
-                    <Link to="/planos-servidores">Conferir Servidores Online</Link>
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            ))}
+          </CardContent>
+        </Card>
       </div>
     </div>
+  )
+}
+
+// Card de estatística com número animado e hover com elevação/brilho
+function StatCard({ card, index }: { card: StatCardDef; index: number }) {
+  const animated = useAnimatedNumber(card.value, { duration: 900 })
+  const Icon = card.icon
+  return (
+    <Link
+      to={card.href}
+      className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Card
+        className={cn(
+          'card-hover group relative h-full overflow-hidden border-border/70 bg-gradient-to-br',
+          card.accent,
+          card.glow,
+        )}
+        style={{ animationDelay: `${index * 60}ms` }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-gradient-to-br from-violet-500/10 to-cyan-500/10 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+        />
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-xs font-medium text-muted-foreground">{card.title}</CardTitle>
+          <div
+            className={cn(
+              'flex size-9 items-center justify-center rounded-xl shadow-inner transition-transform duration-300 group-hover:scale-110',
+              card.iconBg,
+            )}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            {card.format === 'currency'
+              ? `R$ ${animated.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : animated.toLocaleString('pt-BR')}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">{card.footer}</p>
+        </CardContent>
+      </Card>
+    </Link>
   )
 }
