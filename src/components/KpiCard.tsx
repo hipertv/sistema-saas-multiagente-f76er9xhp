@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 interface KpiCardProps {
   label: string
   value: ReactNode
-  hint?: string
+  hint?: ReactNode
   icon?: ReactNode
   tone?: 'default' | 'positive' | 'negative'
   className?: string
