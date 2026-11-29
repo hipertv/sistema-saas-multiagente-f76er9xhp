@@ -49,6 +49,13 @@ import {
   Calendar,
   Network,
 } from 'lucide-react'
+import {
+  previousPeriodRange,
+  previousPeriodLabel,
+  variationPct,
+  VariationPill,
+  ComparisonChart,
+} from '@/components/sales/PeriodComparison'
 
 type PeriodPreset = 'MONTH' | 'D30' | 'D90' | 'ALL' | 'CUSTOM'
 
@@ -222,6 +229,68 @@ export default function RelatorioVendas() {
     )
   }, [rows])
 
+  // Período anterior equivalente (mesma duração, deslocado)
+  const prevRange = useMemo(
+    () => previousPeriodRange(preset, range, customFrom),
+    [preset, range, customFrom],
+  )
+
+  const prevPeriodInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      if (inv.target_type !== 'reseller') return false
+      const created = (inv.created || '').slice(0, 10)
+      return created >= prevRange.from && created <= prevRange.to
+    })
+  }, [invoices, prevRange])
+
+  const prevRows = useMemo<ResellerSalesRow[]>(() => {
+    return resellers
+      .map((reseller) => {
+        const rsInvoices = prevPeriodInvoices.filter(
+          (inv) =>
+            (inv.reseller_id && inv.reseller_id === reseller.id) ||
+            (!inv.reseller_id && inv.reseller_username === reseller.username),
+        )
+
+        const sum = (status: Invoice['status']) =>
+          rsInvoices
+            .filter((inv) => inv.status === status)
+            .reduce((acc, inv) => acc + (inv.amount || 0), 0)
+
+        const count = (status: Invoice['status']) =>
+          rsInvoices.filter((inv) => inv.status === status).length
+
+        return {
+          reseller,
+          invoiceCount: rsInvoices.length,
+          paidCount: count('PAID'),
+          pendingCount: count('PENDING'),
+          overdueCount: count('OVERDUE'),
+          totalBilled: rsInvoices
+            .filter((inv) => inv.status !== 'CANCELED')
+            .reduce((acc, inv) => acc + (inv.amount || 0), 0),
+          totalPaid: sum('PAID'),
+          totalPending: sum('PENDING'),
+          totalOverdue: sum('OVERDUE'),
+        }
+      })
+      .filter((row) => row.invoiceCount > 0)
+      .sort((a, b) => b.totalBilled - a.totalBilled)
+  }, [resellers, prevPeriodInvoices])
+
+  const prevTotals = useMemo(() => {
+    return prevRows.reduce(
+      (acc, r) => ({
+        billed: acc.billed + r.totalBilled,
+        paid: acc.paid + r.totalPaid,
+        pending: acc.pending + r.totalPending,
+        overdue: acc.overdue + r.totalOverdue,
+        invoices: acc.invoices + r.invoiceCount,
+      }),
+      { billed: 0, paid: 0, pending: 0, overdue: 0, invoices: 0 },
+    )
+  }, [prevRows])
+
   // Gráfico: receita (faturado) por revendedor, barras horizontais
   const chartData = useMemo(() => {
     return rows.slice(0, 8).map((r) => ({
@@ -231,18 +300,40 @@ export default function RelatorioVendas() {
     }))
   }, [rows])
 
+  // Dados do gráfico comparativo atual × anterior, por revendedor
+  const comparisonData = useMemo(() => {
+    const usernames = new Set<string>()
+    rows.forEach((r) => usernames.add(r.reseller.username))
+    prevRows.forEach((r) => usernames.add(r.reseller.username))
+    const byName = new Map(rows.map((r) => [r.reseller.username, r]))
+    const prevByName = new Map(prevRows.map((r) => [r.reseller.username, r]))
+    return Array.from(usernames)
+      .slice(0, 10)
+      .map((username) => ({
+        name: username,
+        Atual: Number((byName.get(username)?.totalBilled ?? 0).toFixed(2)),
+        Anterior: Number((prevByName.get(username)?.totalBilled ?? 0).toFixed(2)),
+      }))
+      .sort((a, b) => b.Atual + b.Anterior - (a.Atual + a.Anterior))
+  }, [rows, prevRows])
+
   const periodLabel = useMemo(() => {
     if (preset === 'ALL') return 'todo o histórico'
     return `${range.from.split('-').reverse().join('/')} a ${range.to.split('-').reverse().join('/')}`
   }, [preset, range])
 
-  // Registro de auditoria da consulta/geração do relatório
+  const prevLabel = useMemo(() => previousPeriodLabel(preset, prevRange), [preset, prevRange])
+
+  // Registro de auditoria da consulta/geração do relatório (com comparativo)
   useEffect(() => {
     if (loading) return
+    const noComparable = preset === 'ALL'
     createAuditLog(
       'REPORT_GENERATED',
       'relatorio-vendas-por-revendedor',
-      `Período: ${periodLabel} • ${rows.length} revendedor(es) com faturas • ${totals.invoices} fatura(s) • Faturado: ${BRL(totals.billed)}`,
+      noComparable
+        ? `Período: ${periodLabel} • ${rows.length} revendedor(es) • ${totals.invoices} fatura(s) • Faturado: ${BRL(totals.billed)}`
+        : `Período: ${periodLabel} vs ${prevLabel} • ${rows.length} revendedor(es) • ${totals.invoices} fatura(s) • Faturado: ${BRL(totals.billed)} (anterior: ${BRL(prevTotals.billed)})`,
     ).catch(() => {
       /* falha de auditoria não bloqueia a consulta */
     })
@@ -374,35 +465,43 @@ export default function RelatorioVendas() {
         </CardContent>
       </Card>
 
-      {/* Cards de totais — cores chapadas Bold Colors com números animados */}
+      {/* Cards de totais com comparação vs período anterior — Bold Colors */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <TotalCard
+        <ComparisonTotalCard
           title="Total Faturado"
           value={totals.billed}
+          previous={prevTotals.billed}
+          preset={preset}
           icon={ShoppingCart}
           gradient="from-orange-500 to-amber-600"
           shadow="shadow-orange-500/25 hover:shadow-orange-500/45"
           footer={`${totals.invoices} fatura(s) emitida(s)`}
         />
-        <TotalCard
+        <ComparisonTotalCard
           title="Recebido (Pagas)"
           value={totals.paid}
+          previous={prevTotals.paid}
+          preset={preset}
           icon={TrendingUp}
           gradient="from-lime-500 to-emerald-600"
           shadow="shadow-lime-500/25 hover:shadow-lime-500/45"
           footer="Faturas confirmadas como pagas"
         />
-        <TotalCard
+        <ComparisonTotalCard
           title="Pendente"
           value={totals.pending}
+          previous={prevTotals.pending}
+          preset={preset}
           icon={Clock}
           gradient="from-violet-500 to-fuchsia-600"
           shadow="shadow-violet-500/25 hover:shadow-violet-500/45"
           footer="Aguardando pagamento Pix"
         />
-        <TotalCard
+        <ComparisonTotalCard
           title="Vencido"
           value={totals.overdue}
+          previous={prevTotals.overdue}
+          preset={preset}
           icon={AlertCircle}
           gradient="from-rose-500 to-red-600"
           shadow="shadow-rose-500/25 hover:shadow-rose-500/45"
@@ -410,8 +509,11 @@ export default function RelatorioVendas() {
         />
       </div>
 
+      {/* Gráfico comparativo: período atual × anterior, barras lado a lado */}
+      <ComparisonChart data={comparisonData} currentLabel={periodLabel} previousLabel={prevLabel} />
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Gráfico comparativo por revendedor */}
+        {/* Gráfico de receita por revendedor */}
         <Card className="card-hover stagger-in" style={{ animationDelay: '60ms' }}>
           <CardHeader className="border-b px-6 py-4">
             <CardTitle className="text-base font-semibold flex items-center gap-2">
@@ -640,10 +742,12 @@ export default function RelatorioVendas() {
   )
 }
 
-// Card colorido com número animado (padrão Bold Colors do Dashboard)
-function TotalCard({
+// Card colorido com número animado + variação vs período anterior
+function ComparisonTotalCard({
   title,
   value,
+  previous,
+  preset,
   icon,
   gradient,
   shadow,
@@ -651,6 +755,8 @@ function TotalCard({
 }: {
   title: string
   value: number
+  previous: number
+  preset: PeriodPreset
   icon: React.ElementType
   gradient: string
   shadow: string
@@ -658,6 +764,8 @@ function TotalCard({
 }) {
   const animated = useAnimatedNumber(value, 900)
   const Icon = icon
+  const pct = variationPct(value, previous)
+  const noBaseLabel = preset === 'ALL' ? '—' : 'novo'
   return (
     <Card
       className={cn(
@@ -686,7 +794,10 @@ function TotalCard({
             minimumFractionDigits: 2,
           })}
         </div>
-        <p className="mt-1 text-[11px] font-medium text-white/80">{footer}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <VariationPill pct={pct} onGradient noBaseLabel={noBaseLabel} />
+          <span className="text-[11px] font-medium text-white/80">anterior: {BRL(previous)}</span>
+        </div>
       </CardContent>
     </Card>
   )
