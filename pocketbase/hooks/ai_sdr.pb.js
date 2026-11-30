@@ -9,6 +9,7 @@
 // dos callbacks — todo o código declarado aqui fica DENTRO do callback.
 
 routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
+  // (o núcleo A ATUALIZA entra via aiAaHandleMessage abaixo)
   const authRecord = c.auth
   if (!authRecord) return c.json(401, { success: false, message: 'Não autorizado' })
 
@@ -95,12 +96,13 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     $app.save(inter)
   } catch (_) {}
 
-  // System prompt customizado (ai_settings.sdr_system_prompt) tem prioridade
-  let systemPrompt = AI_SDR_SYSTEM_PROMPT
+  // System prompt customizado (ai_settings.sdr_system_prompt) entra como
+  // extra sobre o NÚCLEO A ATUALIZA (identidade + ferramentas reais).
+  let extraSystem = ''
   try {
     const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
     const custom = s ? String(s.getString('sdr_system_prompt') || '').trim() : ''
-    if (custom) systemPrompt = custom
+    if (custom) extraSystem = 'INSTRUÇÕES COMPLEMENTARES DO OPERADOR:\n' + custom
   } catch (_) {}
 
   const leadData = {
@@ -112,16 +114,14 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     score_atual: lead.getInt('score'),
   }
 
-  const out = aiLlmChat({
-    systemPrompt: systemPrompt,
-    messages: [
-      {
-        role: 'user',
-        content: 'DADOS DO LEAD: ' + JSON.stringify(leadData) + '\nMENSAGEM DO LEAD: ' + message,
-      },
-    ],
-    maxTokens: 800,
-    temperature: 0.5,
+  const out = aiAaHandleMessage({
+    agentSlug: 'vendas-atendente',
+    message:
+      'CONTEXTO SDR — você está qualificando um LEAD novo (DADOS: ' +
+      JSON.stringify(leadData) +
+      ').\nMENSAGEM DO LEAD: ' +
+      message,
+    extraSystem: extraSystem,
   })
   if (!out.ok) {
     return c.json(503, {
@@ -130,12 +130,22 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     })
   }
 
-  let clean = String(out.content || '').trim()
+  let clean = String(out.reply || '').trim()
   let analysis = null
-  const m = clean.match(/ANALISE[:\s]*(\{[\s\S]*?\})\s*$/)
-  if (m) {
+  // A atendente pode ter executado uma ferramenta (ex.: liberar_teste) —
+  // o resultado real já está embutido na resposta dela.
+  const tm = clean.match(/TOOL:\s*(\{[\s\S]*?\})\s*$/)
+  if (tm) {
+    clean = clean.replace(/TOOL:[\s\S]*$/, '').trim()
     try {
-      analysis = JSON.parse(m[1])
+      const parsed = JSON.parse(tm[1])
+      out.tool = aiAaExecuteTool(parsed.name, parsed.args || {})
+    } catch (_) {}
+  }
+  const am = clean.match(/ANALISE[:\s]*(\{[\s\S]*?\})\s*$/)
+  if (am) {
+    try {
+      analysis = JSON.parse(am[1])
     } catch (_) {
       analysis = null
     }
@@ -201,14 +211,21 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
         ', qualificado=' +
         lead.getBool('qualified') +
         ' (motor ' +
-        (out.provider || 'NATIVO') +
-        ')',
+        ((out.motor && out.motor.provider) || 'NATIVO') +
+        ')' +
+        (out.tool ? ' — ferramenta ' + (out.tool.ok ? 'executada' : 'com erro') : ''),
     )
     audit.set('result', 'SUCCESS')
     $app.save(audit)
   } catch (_) {}
 
-  return c.json(200, { success: true, lead: lead, ai_response: reply, analysis: analysis })
+  return c.json(200, {
+    success: true,
+    lead: lead,
+    ai_response: reply,
+    analysis: analysis,
+    tool: out.tool || null,
+  })
 })
 
 routerAdd('POST', '/backend/v1/sdr/lead-convert', (c) => {

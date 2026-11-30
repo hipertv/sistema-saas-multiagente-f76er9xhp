@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T21:36:26.764Z",
+  "generatedAt": "2026-11-30T22:54:30.807Z",
   "collections": [
     {
       "name": "users",
@@ -717,6 +717,24 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "credits_amount",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "credits_applied",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mp_preference_id",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

@@ -5,8 +5,11 @@
  *
  * LLM: usa o helper aiLlmChat (ai_llm_common.pb.js) — chave própria
  * cadastrada em Motores IA prevalece; sem chave, responde pelo gateway
- * nativo do Skip Cloud. O prompt de sistema do agente pode ser
- * customizado em ai_settings (vendas_system_prompt etc.).
+ * nativo do Skip Cloud. O prompt de sistema é o NÚCLEO A ATUALIZA
+ * (ai_atendente_aatualiza.pb.js): identidade, saudação por horário,
+ * busca do cliente real e ferramentas (Pix de créditos, teste, pagamento).
+ * Um prompt customizado em ai_settings (vendas_system_prompt etc.) é
+ * anexado como extra — o núcleo continua valendo.
  *
  * ATENÇÃO (JSVM): todo o código declarado neste arquivo fica DENTRO dos
  * callbacks — declarações top-level não são visíveis dentro deles.
@@ -22,34 +25,6 @@ routerAdd('POST', '/backend/v1/atendimento/chat', (c) => {
     'vendas-atendente': 'vendas_system_prompt',
     'suporte-atendente': 'suporte_system_prompt',
     'financeiro-atendente': 'financeiro_system_prompt',
-  }
-
-  const AI_ATD_FALLBACK_PROMPTS = {
-    'vendas-atendente':
-      'Você é o Atendente de Vendas do Gestor SaaS IPTV (provedor de internet/TV por assinatura). ' +
-      'Perfil comercial, simpático e direto: ajuda a escolher plano, tira dúvidas de preço, orienta emissão de fatura Pix e reativação. ' +
-      'Use APENAS informações fornecidas na conversa — nunca invente preços, planos ou prazos. ' +
-      'Se precisar de intervenção humana, escreva exatamente HANDOFF_HUMANO em uma linha própria. Responda em português do Brasil.',
-    'suporte-atendente':
-      'Você é o Atendente de Suporte Técnico do Gestor SaaS IPTV. ' +
-      'Perfil calmo e didático: diagnostica travamentos, erro de autenticação, canais fora do ar, apps e listas, passo a passo. ' +
-      'Use APENAS informações fornecidas na conversa — nunca invente credenciais ou procedimentos. ' +
-      'Se o problema exigir intervenção humana, escreva exatamente HANDOFF_HUMANO em uma linha própria. Responda em português do Brasil.',
-    'financeiro-atendente':
-      'Você é o Atendente Financeiro do Gestor SaaS IPTV. ' +
-      'Perfil cordial e claro: cobra faturas em aberto, informa vencimento, explica o Pix copia e cola e confirma pagamentos. ' +
-      'Nunca prometa desconto. Use APENAS informações fornecidas na conversa. ' +
-      'Se o cliente contestar valores, escreva exatamente HANDOFF_HUMANO em uma linha própria. Responda em português do Brasil.',
-  }
-
-  function aiAtdSystemPrompt(agentSlug) {
-    try {
-      const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
-      const field = AI_ATD_PROMPT_FIELD[agentSlug]
-      const custom = s ? String(s.getString(field) || '').trim() : ''
-      if (custom) return custom
-    } catch (_) {}
-    return AI_ATD_FALLBACK_PROMPTS[agentSlug] || AI_ATD_FALLBACK_PROMPTS['vendas-atendente']
   }
 
   let body = {}
@@ -149,34 +124,40 @@ routerAdd('POST', '/backend/v1/atendimento/chat', (c) => {
     history.reverse()
   } catch (_) {}
 
-  const llmMessages = history.concat([{ role: 'user', content: message }])
-  if (isFirstTurn) {
-    llmMessages.unshift({
-      role: 'user',
-      content:
-        'Contexto do contato: ' +
-        JSON.stringify({
-          nome: conv.getString('contact_name'),
-          whatsapp: conv.getString('contact_whatsapp'),
-        }),
-    })
-  }
+  // NÚCLEO A ATUALIZA: pipeline com ferramentas reais (busca do cliente, Pix,
+  // teste, verificação de pagamento). Prompt customizado entra como extra.
+  let extra = ''
+  const customPrompt = aiAtdSystemPrompt(agentSlug)
+  const isAaCorePrompt = customPrompt.indexOf('ATENDENTE OFICIAL da operação') !== -1
+  if (!isAaCorePrompt) extra = 'INSTRUÇÕES COMPLEMENTARES DO OPERADOR:\n' + customPrompt
 
-  const out = aiLlmChat({
-    systemPrompt: aiAtdSystemPrompt(agentSlug),
-    messages: llmMessages,
-    maxTokens: 700,
-    temperature: 0.6,
+  const atd = aiAaHandleMessage({
+    agentSlug: agentSlug,
+    message: message,
+    history: isFirstTurn
+      ? [
+          {
+            role: 'user',
+            content:
+              'Contexto do contato (se a pessoa ainda não se apresentou, pergunte o nome): ' +
+              JSON.stringify({
+                nome: conv.getString('contact_name'),
+                whatsapp: conv.getString('contact_whatsapp'),
+              }),
+          },
+        ]
+      : history,
+    extraSystem: extra,
   })
-  if (!out.ok) {
+  if (!atd.ok) {
     return c.json(503, {
       success: false,
-      message: 'Falha ao gerar a resposta de IA: ' + (out.error || 'erro desconhecido'),
+      message: 'Falha ao gerar a resposta de IA: ' + (atd.error || 'erro desconhecido'),
     })
   }
 
-  const reply = String(out.content || '').trim()
-  const isHandoff = /HANDOFF_HUMANO/i.test(reply)
+  const reply = String(atd.reply || '').trim()
+  const isHandoff = atd.handoff === true
 
   // 5. Salvar a resposta do assistente
   try {
@@ -208,10 +189,12 @@ routerAdd('POST', '/backend/v1/atendimento/chat', (c) => {
     audit.set(
       'details',
       'Resposta gerada pelo motor ' +
-        (out.provider || 'NATIVO') +
+        ((atd.motor && atd.motor.provider) || 'NATIVO') +
         ' (modelo ' +
-        (out.model || '?') +
-        ').',
+        ((atd.motor && atd.motor.model) || '?') +
+        ')' +
+        (atd.tool ? ' — ferramenta ' + (atd.tool.ok ? 'executada' : 'com erro') : '') +
+        '.',
     )
     audit.set('result', 'SUCCESS')
     $app.save(audit)
@@ -224,7 +207,8 @@ routerAdd('POST', '/backend/v1/atendimento/chat', (c) => {
     reply: reply,
     handoff: isHandoff,
     status: isHandoff ? 'HANDOFF_HUMAN' : conv.getString('status'),
-    motor: { provider: out.provider, model: out.model },
+    tool: atd.tool || null,
+    motor: atd.motor || { provider: 'NATIVO', model: '?' },
   })
 })
 

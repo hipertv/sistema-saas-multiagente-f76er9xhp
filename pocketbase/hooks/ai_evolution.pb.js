@@ -62,17 +62,41 @@ routerAdd('POST', '/backend/v1/webhooks/evolution', (c) => {
     $app.save(m)
   } catch (_) {}
 
-  // 3. Resposta automática pelo agente do canal
+  // 3. Resposta automática — PIPELINE A ATUALIZA (núcleo com ferramentas reais)
   let reply = ''
   const agentSlug = conv.getString('agent_slug') || 'vendas-atendente'
+  let aaErr = ''
   try {
-    const result = $ai.agent(agentSlug).chat({
-      user_id: 'wpp-' + phone,
-      message: text || 'O contato enviou uma mídia.',
+    const history = []
+    try {
+      const past = $app.findRecordsByFilter(
+        'agent_messages',
+        "conversation_id = '" + conv.id + "'",
+        '-created',
+        12,
+        0,
+      )
+      for (let i = past.length - 1; i >= 0; i--) {
+        history.push({ role: past[i].getString('role'), content: past[i].getString('content') })
+      }
+    } catch (_) {}
+    // A mensagem atual já foi salva — tira-a do histórico para não duplicar.
+    if (history.length && history[history.length - 1].role === 'user') history.pop()
+
+    const aa = aiAaHandleMessage({
+      agentSlug: agentSlug,
+      message: text || 'O contato enviou uma mídia pelo WhatsApp.',
+      history: history,
+      extraSystem:
+        'CANAL: WhatsApp. O nome do contato no WhatsApp é "' +
+        String(data.pushName || phone) +
+        '" (use se a pessoa ainda não se apresentou). Seja objetivo — mensagens curtas.',
     })
-    reply = String((result && result.content) || '').trim()
+    if (aa.ok) reply = String(aa.reply || '').trim()
+    else aaErr = String(aa.error || '')
   } catch (err) {
-    console.log('[evolution webhook] agente indisponível: ' + (err.message || String(err)))
+    aaErr = err.message || String(err)
+    console.log('[evolution webhook] pipeline A ATUALIZA falhou: ' + aaErr)
   }
 
   // 4. Enviar a resposta de volta no WhatsApp
@@ -107,6 +131,16 @@ routerAdd('POST', '/backend/v1/webhooks/evolution', (c) => {
     } catch (_) {}
   }
 
+  if (!reply) {
+    return c.json(200, {
+      success: false,
+      replied: false,
+      conversation_id: conv.id,
+      message:
+        aaErr ||
+        'A atendente A ATUALIZA não conseguiu responder (verifique o motor de IA em Motores IA).',
+    })
+  }
   return c.json(200, { success: true, replied: replied, conversation_id: conv.id })
 })
 

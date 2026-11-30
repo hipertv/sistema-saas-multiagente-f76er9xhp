@@ -62,40 +62,35 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
     agentSlug = 'vendas-atendente'
   }
 
-  // Prompts por agente (mesmos do atendimento por texto)
-  const FALLBACK =
-    'Você é o Atendente de Vendas do Gestor SaaS IPTV. Responda em português do Brasil, de forma comercial e direta, usando apenas as informações fornecidas.'
-  const PROMPT_FIELD = {
-    'vendas-atendente': 'vendas_system_prompt',
-    'suporte-atendente': 'suporte_system_prompt',
-    'financeiro-atendente': 'financeiro_system_prompt',
-  }
-  let systemPrompt = FALLBACK
+  // NÚCLEO A ATUALIZA: pipeline completo com ferramentas reais. Prompt
+  // customizado do operador entra como extra.
+  let extra = ''
   try {
     const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
-    const custom = s ? String(s.getString(PROMPT_FIELD[agentSlug] || '') || '').trim() : ''
-    if (custom) systemPrompt = custom
+    const field = {
+      'vendas-atendente': 'vendas_system_prompt',
+      'suporte-atendente': 'suporte_system_prompt',
+      'financeiro-atendente': 'financeiro_system_prompt',
+    }[agentSlug]
+    const custom = s ? String(s.getString(field) || '').trim() : ''
+    if (custom && custom.indexOf('ATENDENTE OFICIAL da operação') === -1) {
+      extra = 'INSTRUÇÕES COMPLEMENTARES DO OPERADOR:\n' + custom
+    }
   } catch (_) {}
 
-  const out = aiLlmChat({
-    systemPrompt: systemPrompt,
-    messages: [
-      {
-        role: 'user',
-        content: 'Transcrição do áudio enviado pelo contato: "' + transcript + '"',
-      },
-    ],
-    maxTokens: 700,
-    temperature: 0.6,
+  const aa = aiAaHandleMessage({
+    agentSlug: agentSlug,
+    message: 'Transcrição do áudio enviado pelo contato: "' + transcript + '"',
+    extraSystem: extra,
   })
-  if (!out.ok) {
+  if (!aa.ok) {
     return c.json(503, {
       success: false,
-      message: 'Falha ao gerar a resposta de IA após a transcrição: ' + (out.error || ''),
+      message: 'Falha ao gerar a resposta de IA após a transcrição: ' + (aa.error || ''),
     })
   }
 
-  const reply = String(out.content || '').trim()
+  const reply = String(aa.reply || '').trim()
 
   // 3. Responder por áudio (TTS), se pedido
   let ttsBase64 = ''
@@ -126,7 +121,12 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
     audit.set('target', 'Áudio → ' + agentSlug)
     audit.set(
       'details',
-      'Transcrição: ' + transcript.slice(0, 180) + ' (motor ' + (out.provider || 'NATIVO') + ')',
+      'Transcrição: ' +
+        transcript.slice(0, 180) +
+        ' (motor ' +
+        ((aa.motor && aa.motor.provider) || 'NATIVO') +
+        ')' +
+        (aa.tool ? ' — ferramenta ' + (aa.tool.ok ? 'executada' : 'com erro') : ''),
     )
     audit.set('result', 'SUCCESS')
     $app.save(audit)
@@ -138,6 +138,7 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
     agent_slug: agentSlug,
     response: reply,
     audio_base64: ttsBase64 || null,
-    motor: { provider: out.provider, model: out.model },
+    tool: aa.tool || null,
+    motor: aa.motor || { provider: 'NATIVO', model: '?' },
   })
 })

@@ -107,6 +107,29 @@ function aiAaClientContext(rec) {
   }
 }
 
+/**
+ * Config do Mercado Pago (Access Token cadastrado em Configurações).
+ */
+function aiAaMpConfig() {
+  let token = ''
+  try {
+    const s = $app.findFirstRecordByFilter('settings', "id != ''")
+    token = String(s.getString('mp_access_token') || '').trim()
+  } catch (_) {}
+  return { configured: !!token, token: token }
+}
+
+/** Extrai usuário/senha citados livremente no texto da conversa. */
+function aiAaExtractCredentials(text) {
+  const t = String(text || '')
+  const out = {}
+  const um = t.match(/(?:usu[áa]rio|usuario|user|login)\s*[:\-]?\s*([A-Za-z0-9_.\-]{3,})/i)
+  const pm = t.match(/(?:senha|password)\s*[:\-]?\s*([^\s,.;]{3,})/i)
+  if (um) out.username = um[1]
+  if (pm) out.password = pm[1]
+  return out
+}
+
 /** Pacotes de créditos configurados (settings.credits_amounts); padrão 25/50/100. */
 function aiAaCreditsAmounts() {
   try {
@@ -144,10 +167,13 @@ function aiAaCreateCreditsInvoice(resellerUsername, amount) {
   } catch (_) {}
   if (!res) {
     try {
-      res = $app.findFirstRecordByFilter(
+      $app.findFirstRecordByFilter(
         'clients',
         "reseller_username = '" + user.replace(/'/g, "''") + "'",
       )
+      // Achou um cliente desse revendedor: o revendedor é derivado — não tem
+      // registro próprio. Fatura vinculada pelo username, sem id de reseller.
+      res = { id: '', username: user }
     } catch (_) {}
   }
   if (!res) {
@@ -161,12 +187,13 @@ function aiAaCreateCreditsInvoice(resellerUsername, amount) {
   if (amt <= 0) return { ok: false, error: 'Valor do pacote de créditos inválido.' }
 
   const nowIso = new Date().toISOString()
+  const resUsername = res.id ? res.getString('username') : user
   const invCol = $app.findCollectionByNameOrId('invoices')
   const inv = new Record(invCol)
   inv.set('invoice_number', 'CRD-' + Date.now().toString().slice(-6))
   inv.set('target_type', 'reseller')
-  inv.set('reseller_id', res.id)
-  inv.set('reseller_username', res.getString('username'))
+  if (res.id) inv.set('reseller_id', res.id)
+  inv.set('reseller_username', resUsername)
   inv.set('plan_name', 'Recarga de ' + Math.floor(amt) + ' créditos')
   inv.set('amount', amt)
   inv.set('due_date', nowIso.slice(0, 10))
@@ -187,9 +214,9 @@ function aiAaCreateCreditsInvoice(resellerUsername, amount) {
       },
       body: JSON.stringify({
         transaction_amount: amt,
-        description: 'Creditos IPTV ' + aiAaBrand() + ' - ' + res.getString('username'),
+        description: 'Creditos IPTV ' + aiAaBrand() + ' - ' + resUsername,
         payment_method_id: 'pix',
-        payer: { email: 'creditos@aatualiza.gestor.local', first_name: res.getString('username') },
+        payer: { email: 'creditos@aatualiza.gestor.local', first_name: resUsername },
       }),
       timeout: 20,
     })
@@ -226,7 +253,7 @@ function aiAaCreateCreditsInvoice(resellerUsername, amount) {
     const audit = new Record($app.findCollectionByNameOrId('audit_logs'))
     audit.set('author', 'IA ' + aiAaBrand())
     audit.set('action', 'AI_CREDITS_INVOICE')
-    audit.set('target', inv.getString('invoice_number') + ' - ' + res.getString('username'))
+    audit.set('target', inv.getString('invoice_number') + ' - ' + resUsername)
     audit.set('details', 'Pix de créditos gerado pela atendente: R$ ' + amt.toFixed(2) + '.')
     audit.set('result', 'SUCCESS')
     $app.save(audit)
@@ -242,7 +269,8 @@ function aiAaCreateCreditsInvoice(resellerUsername, amount) {
   }
 }
 
-/** Libera teste automático (cliente TRIAL real na coleção clients). */
+/** Libera teste automático (cliente TRIAL real na coleção clients).
+ */
 function aiAaReleaseTrial(name, whatsapp) {
   const nome = String(name || '').trim() || 'Cliente Teste'
   const what = String(whatsapp || '').replace(/\D/g, '')
@@ -298,3 +326,309 @@ function aiAaReleaseTrial(name, whatsapp) {
 
   return { ok: true, username: user, password: user, expires_at: expires }
 }
+
+/**
+ * CONFIRMAÇÃO DE PAGAMENTO — consulta o pagamento no Mercado Pago
+ * (mp_payment_id da fatura) e, se estiver approved, marca a fatura como PAID,
+ * lança os créditos na conta do revendedor (credits_applied=true), grava o
+ * payment e o audit log. NUNCA lança crédito antes da confirmação.
+ */
+function aiAaCheckPaymentAndApplyCredits(invoiceId) {
+  let inv = null
+  try {
+    inv = $app.findRecordById('invoices', String(invoiceId || '').trim())
+  } catch (_) {}
+  if (!inv) return { ok: false, error: 'Fatura não encontrada.' }
+  if (inv.getBool('credits_applied')) {
+    return { ok: true, paid: true, already_applied: true, credits: inv.getFloat('credits_amount') }
+  }
+  const payId = inv.getString('mp_payment_id')
+  if (!payId) {
+    return {
+      ok: false,
+      error: 'Esta fatura ainda não tem um Pix gerado (sem mp_payment_id vinculado).',
+    }
+  }
+  const mp = aiAaMpConfig()
+  if (!mp.configured) {
+    return {
+      ok: false,
+      error: 'Mercado Pago não configurado: cadastre o Access Token em Configurações.',
+    }
+  }
+
+  let status = ''
+  try {
+    const res = $http.send({
+      url: 'https://api.mercadopago.com/v1/payments/' + encodeURIComponent(payId),
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + mp.token },
+      timeout: 20,
+    })
+    if (res.statusCode !== 200) {
+      return {
+        ok: false,
+        error: 'Mercado Pago respondeu HTTP ' + res.statusCode + ' ao consultar o pagamento.',
+      }
+    }
+    const data = JSON.parse(res.raw || '{}')
+    status = String(data.status || '')
+  } catch (err) {
+    return { ok: false, error: 'Erro ao consultar o Mercado Pago: ' + (err.message || String(err)) }
+  }
+
+  if (status !== 'approved') {
+    return {
+      ok: true,
+      paid: false,
+      mp_status: status,
+      message:
+        'Pagamento ainda ' +
+        (status || 'desconhecido') +
+        ' no Mercado Pago — créditos NÃO lançados.',
+    }
+  }
+
+  const nowIso = new Date().toISOString()
+  inv.set('status', 'PAID')
+  inv.set('paid_at', nowIso)
+  inv.set('credits_applied', true)
+  $app.save(inv)
+
+  let appliedTo = ''
+  try {
+    const resRec = $app.findRecordById('resellers', inv.getString('reseller_id'))
+    resRec.set('credits', resRec.getFloat('credits') + inv.getFloat('credits_amount'))
+    $app.save(resRec)
+    appliedTo = 'resellers:' + resRec.getString('username')
+  } catch (_) {}
+
+  try {
+    const payCol = $app.findCollectionByNameOrId('payments')
+    const pay = new Record(payCol)
+    pay.set('invoice_id', inv.id)
+    pay.set('amount', inv.getFloat('amount'))
+    pay.set('payment_method', 'PIX')
+    pay.set('gateway_id', payId)
+    pay.set('confirmed_at', nowIso)
+    pay.set('payer_name', inv.getString('reseller_username'))
+    $app.save(pay)
+  } catch (_) {}
+
+  try {
+    const audit = new Record($app.findCollectionByNameOrId('audit_logs'))
+    audit.set('author', 'IA ' + aiAaBrand())
+    audit.set('action', 'AI_CREDITS_APPLIED')
+    audit.set(
+      'target',
+      inv.getString('invoice_number') + ' - ' + inv.getString('reseller_username'),
+    )
+    audit.set(
+      'details',
+      'Pagamento confirmado no Mercado Pago (id ' +
+        payId +
+        '). Créditos lançados: ' +
+        inv.getFloat('credits_amount') +
+        (appliedTo ? ' (' + appliedTo + ')' : '') +
+        '.',
+    )
+    audit.set('result', 'SUCCESS')
+    $app.save(audit)
+  } catch (_) {}
+
+  return { ok: true, paid: true, credits: inv.getFloat('credits_amount'), applied_to: appliedTo }
+}
+
+/** Instruções do protocolo de ferramentas (dados REAIS) para o LLM. */
+function aiAaToolInstructions() {
+  const packs = aiAaCreditsAmounts()
+  return (
+    'FERRAMENTAS DISPONÍVEIS (executam ações REAIS no sistema — nunca finja o resultado):\n' +
+    '- procure_cliente {"usuario":"...","senha":"..."} → busca a conta REAL do cliente pelo login do painel.\n' +
+    '- gerar_pix_creditos {"usuario":"...","valor":' +
+    packs[0] +
+    '} → gera um Pix REAL de créditos (pacotes: ' +
+    packs.join(' / ') +
+    ' reais).\n' +
+    '- liberar_teste {"nome":"...","whatsapp":"..."} → libera um teste grátis de 24h (cria o acesso real).\n' +
+    '- verificar_pagamento {"invoice_id":"..."} → consulta o pagamento no Mercado Pago e lança os créditos se estiver aprovado.\n\n' +
+    'PROTOCOLO: quando precisar executar uma dessas ações, escreva UMA linha final no formato exato:\n' +
+    'TOOL:{"name":"<nome>","args":{...}}\n' +
+    'e nada depois dela. O sistema executa e devolve o resultado; então você responde ao cliente usando os dados reais. ' +
+    'Uma ferramenta por mensagem. Nunca invente Pix, login, vencimento ou resultado de ferramenta.'
+  )
+}
+
+/** Executa uma ferramenta chamada pelo LLM. */
+function aiAaExecuteTool(name, args) {
+  const n = String(name || '')
+  const a = args || {}
+  if (n === 'procure_cliente') {
+    const rec = aiAaLookupByCredentials(a.usuario || a.username, a.senha || a.password)
+    if (!rec)
+      return {
+        ok: false,
+        error: 'Cliente não encontrado com esses dados. Confira usuário e senha.',
+      }
+    return { ok: true, cliente: aiAaClientContext(rec) }
+  }
+  if (n === 'gerar_pix_creditos') {
+    return aiAaCreateCreditsInvoice(a.usuario || a.username, a.valor || a.amount)
+  }
+  if (n === 'liberar_teste') {
+    return aiAaReleaseTrial(a.nome || a.name, a.whatsapp)
+  }
+  if (n === 'verificar_pagamento') {
+    return aiAaCheckPaymentAndApplyCredits(a.invoice_id || a.fatura_id)
+  }
+  return { ok: false, error: 'Ferramenta desconhecida: ' + n }
+}
+
+/**
+ * Pipeline completo da A ATUALIZA para UMA mensagem (usado por atendimento,
+ * áudio, SDR e webhook Evolution): prompt de sistema + ferramentas reais.
+ * opts: { agentSlug, message, history?, extraSystem? }
+ */
+function aiAaHandleMessage(opts) {
+  const agentSlug = String((opts && opts.agentSlug) || 'vendas-atendente')
+  const message = String((opts && opts.message) || '').trim()
+  const history = (opts && opts.history) || []
+  if (!message) return { ok: false, error: 'Mensagem vazia.' }
+
+  let systemPrompt = aiAaSystemPrompt(agentSlug) + '\n\n' + aiAaToolInstructions()
+  if (opts && opts.extraSystem) systemPrompt += '\n\n' + String(opts.extraSystem)
+
+  // Credenciais citadas na mensagem → injeta o contexto REAL do cliente
+  let contextBlock = ''
+  const creds = aiAaExtractCredentials(message)
+  if (creds.username) {
+    const rec = aiAaLookupByCredentials(creds.username, creds.password)
+    if (rec) {
+      contextBlock =
+        '\n\nDADOS REAIS DO SISTEMA (cliente localizado — use estes dados, não invente): ' +
+        JSON.stringify(aiAaClientContext(rec))
+    }
+  }
+
+  const messages = history.slice().concat([{ role: 'user', content: message + contextBlock }])
+
+  const out = aiLlmChat({
+    systemPrompt: systemPrompt,
+    messages: messages,
+    maxTokens: 700,
+    temperature: 0.6,
+  })
+  if (!out.ok) return { ok: false, error: out.error || 'Falha ao gerar a resposta de IA.' }
+
+  let reply = String(out.content || '').trim()
+  let toolResult = null
+
+  const tm = reply.match(/TOOL:\s*(\{[\s\S]*?\})\s*$/)
+  if (tm) {
+    let parsed = null
+    try {
+      parsed = JSON.parse(tm[1])
+    } catch (_) {}
+    reply = reply.replace(/TOOL:[\s\S]*$/, '').trim()
+    if (parsed && parsed.name) {
+      toolResult = aiAaExecuteTool(parsed.name, parsed.args || {})
+      const second = aiLlmChat({
+        systemPrompt: systemPrompt,
+        messages: messages.concat([
+          { role: 'assistant', content: 'TOOL:' + JSON.stringify(parsed) },
+          {
+            role: 'user',
+            content:
+              'RESULTADO DA FERRAMENTA ' +
+              parsed.name +
+              ': ' +
+              JSON.stringify(toolResult) +
+              '\n\nResponda agora ao cliente usando esses dados reais (chame-o pelo nome). ' +
+              'Se veio erro, explique o que aconteceu sem inventar dados.',
+          },
+        ]),
+        maxTokens: 700,
+        temperature: 0.6,
+      })
+      if (second.ok && String(second.content || '').trim()) {
+        reply = String(second.content).trim()
+      } else {
+        reply =
+          toolResult && toolResult.ok
+            ? 'Prontinho! Seguem os dados: ' + JSON.stringify(toolResult)
+            : (toolResult && toolResult.error) || 'Não consegui concluir a operação agora.'
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    reply: reply,
+    handoff: /HANDOFF_HUMANO/i.test(reply),
+    motor: { provider: out.provider, model: out.model },
+    tool: toolResult,
+  }
+}
+
+// Rota de verificação manual de pagamento (painel/checkout conferirem o Pix)
+routerAdd('POST', '/backend/v1/atendimento/check-payment', (c) => {
+  if (!c.auth) return c.json(401, { success: false, message: 'Não autorizado' })
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+  const result = aiAaCheckPaymentAndApplyCredits(String(body.invoice_id || '').trim())
+  if (!result.ok) return c.json(400, { success: false, message: result.error })
+  return c.json(200, { success: true, result: result })
+})
+
+// Cron: a cada 10 min confere Pix de créditos pendentes no Mercado Pago e
+// lança os créditos quando o pagamento aparece como aprovado.
+cronAdd('aatualiza-creditos', '*/10 * * * *', function () {
+  let pending = []
+  try {
+    pending = $app.findRecordsByFilter(
+      'invoices',
+      "target_type = 'reseller' && status != 'PAID' && mp_payment_id != ''",
+      '-created',
+      50,
+      0,
+    )
+  } catch (_) {}
+  for (const inv of pending) {
+    try {
+      aiAaCheckPaymentAndApplyCredits(inv.id)
+    } catch (err) {
+      console.log(
+        '[aatualiza-creditos] falha na fatura ' + inv.id + ': ' + (err.message || String(err)),
+      )
+    }
+  }
+})
+
+// Webhook do Mercado Pago: notificações de pagamento (topic=payment).
+// Confirma o Pix e lança os créditos na fatura vinculada — nunca antes.
+routerAdd('POST', '/backend/v1/webhooks/mercadopago', (c) => {
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const paymentId =
+    (body.data && body.data.id) ||
+    (body.resource ? String(body.resource).split('/').pop() : '') ||
+    ''
+  const topic = String(body.topic || body.type || 'payment')
+  if (String(paymentId) && topic.indexOf('payment') !== -1) {
+    try {
+      // Acha a fatura de créditos vinculada a esse pagamento no MP
+      const inv = $app.findFirstRecordByFilter(
+        'invoices',
+        "mp_payment_id = '" + String(paymentId).replace(/'/g, "''") + "'",
+      )
+      if (inv) aiAaCheckPaymentAndApplyCredits(inv.id)
+    } catch (_) {}
+  }
+  // Sempre 200 para o MP não reenviar infinitamente
+  return c.json(200, { received: true })
+})
