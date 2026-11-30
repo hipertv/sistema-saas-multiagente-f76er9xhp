@@ -47,25 +47,56 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
     })
   }
 
-  apiUrl = apiUrl || 'https://apiiptv.quickgestor.com/api'
+  if (!apiUrl) apiUrl = 'https://apiiptv.quickgestor.com/api'
   apiUrl = apiUrl.replace(/\/+$/, '')
 
-  const headers = { 'Content-Type': 'application/json', 'x-api-key': apiKey }
-  if (authMode === 'credentials') {
-    if (domain) headers['x-painel-dominio'] = domain
-    if (masterUser) headers['x-painel-login'] = masterUser
-    if (password) headers['x-painel-senha'] = password
-  } else if (panelToken) {
-    headers['x-painel-token'] = panelToken
+  // Autenticação em DUAS variantes:
+  // - Bases "Reseller API" (ex.: https://atualiza.sigmab.pro/api/integration/v1)
+  //   exigem Authorization: Bearer <token> — o token pode vir no campo da chave
+  //   de acesso (sem prefixo pnl_) ou no campo do token do painel.
+  // - Bases SIGMAN/quickgestor exigem x-api-key (+ x-painel-token ou domínio/
+  //   login/senha no plano ilimitado).
+  const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+  const bearerToken = panelToken || (!/^pnl_/.test(apiKey) ? apiKey : '')
+
+  let headers
+  if (isSigmabBase) {
+    headers = {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + bearerToken,
+    }
+    if (masterUser && !/sigmab\.pro/.test(apiUrl)) headers['x-painel-login'] = masterUser
+  } else {
+    headers = { 'Content-Type': 'application/json', 'x-api-key': apiKey }
+    if (authMode === 'credentials') {
+      if (domain) headers['x-painel-dominio'] = domain
+      if (masterUser) headers['x-painel-login'] = masterUser
+      if (password) headers['x-painel-senha'] = password
+    } else if (bearerToken) {
+      headers['x-painel-token'] = bearerToken
+    }
   }
 
+  // Bases Reseller API usam /customers/by-username/{username} como teste
+  // barato de autenticação (o /me pode estar desabilitado em alguns painéis);
+  // bases SIGMAN usam /me.
+  const probeEndpoint = isSigmabBase
+    ? '/customers/by-username/' + encodeURIComponent(masterUser || 'super-atualiza')
+    : '/me'
+
+  // Base configurada pelo usuário tem prioridade. O fallback para
+  // https://apiiptv.quickgestor.com/api existe APENAS se nenhuma URL válida
+  // foi informada — a URL do painel web (*.sigmab.pro) NÃO é substituída
+  // automaticamente, pois é a base correta da API de integração desta conta.
+  const tried = []
   try {
     const res = $http.send({
-      url: apiUrl + '/me',
+      url: apiUrl + probeEndpoint,
       method: 'GET',
       headers: headers,
       timeout: 15,
     })
+    tried.push({ base: apiUrl, endpoint: probeEndpoint, status: res.statusCode })
 
     if (res.statusCode >= 200 && res.statusCode < 300) {
       let data = {}
@@ -78,22 +109,47 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
         message: 'Conexão com o painel Sigma validada com sucesso!',
         data: data,
       })
-    } else {
-      let errData = {}
-      try {
-        errData = JSON.parse(res.raw)
-      } catch (_) {}
+    }
+
+    // Mensagem real da API quando ela respondeu com JSON; senão, o corpo cru.
+    let errData = {}
+    let apiMessage = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMessage = errData.message || errData.error || ''
+    } catch (_) {}
+
+    // 404 no probe do painel sigmab significa usuário master não encontrado
+    // (a API está acessível e o token é válido, mas a conta não existe lá).
+    if (isSigmabBase && res.statusCode === 404 && apiMessage) {
       return c.json(200, {
         success: false,
         statusCode: res.statusCode,
-        message: errData.message || errData.error || 'Falha na conexão: HTTP ' + res.statusCode,
+        message:
+          'API acessível com o token informado, porém o usuário master "' +
+          masterUser +
+          '" não foi encontrado no painel: ' +
+          apiMessage,
         data: errData,
+        tried: tried,
       })
     }
+
+    return c.json(200, {
+      success: false,
+      statusCode: res.statusCode,
+      message:
+        'A API Sigma respondeu HTTP ' +
+        res.statusCode +
+        (apiMessage ? ' — ' + apiMessage : ' — ' + String(res.raw || '').slice(0, 300)),
+      data: errData,
+      tried: tried,
+    })
   } catch (err) {
     return c.json(200, {
       success: false,
       message: 'Erro ao conectar ao endpoint Sigma: ' + (err.message || String(err)),
+      tried: tried,
     })
   }
 })
@@ -120,50 +176,74 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
     })
   }
 
-  // A API oficial fica em https://apiiptv.quickgestor.com/api. Se o usuário apontou
-  // para o painel web (ex.: *.sigmab.pro), corrija para a base correta da integração.
+  // Base configurada pelo usuário tem prioridade. O fallback para
+  // https://apiiptv.quickgestor.com/api acontece APENAS quando nenhuma URL
+  // válida foi informada — a URL do painel web (*.sigmab.pro) NÃO é mais
+  // substituída automaticamente, pois pode ser a base correta da API de
+  // integração desta conta (ex.: https://atualiza.sigmab.pro/api/integration/v1).
   let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
   apiUrl = apiUrl.replace(/\/+$/, '')
-  if (apiUrl.indexOf('sigmab.pro') !== -1 || apiUrl.indexOf('sigmab') !== -1) {
-    apiUrl = 'https://apiiptv.quickgestor.com/api'
-  }
 
-  // Autenticação conforme a documentação oficial: TODA rota exige x-api-key + identificação
-  // do painel (x-painel-token no modo token; domínio+login+senha no plano ilimitado).
-  const headers = { 'Content-Type': 'application/json', 'x-api-key': apiKey }
-  const mode = settings.getString('sigma_auth_mode') || 'token'
-  if (mode === 'credentials') {
-    const dom = settings.getString('sigma_domain')
-    const usr = settings.getString('sigma_master_user')
-    const pwd = settings.getString('sigma_password')
-    const missingCreds = []
-    if (!dom) missingCreds.push('Domínio do painel (x-painel-dominio)')
-    if (!usr) missingCreds.push('Login do painel (x-painel-login)')
-    if (!pwd) missingCreds.push('Senha do painel (x-painel-senha)')
-    if (missingCreds.length > 0) {
+  // Autenticação em DUAS variantes (idêntica à rota test-connection):
+  // - Bases "Reseller API" (ex.: https://atualiza.sigmab.pro/api/integration/v1)
+  //   exigem Authorization: Bearer <token>. O token pode vir no campo da chave
+  //   de acesso SEM prefixo pnl_ (caso real deste painel) ou no campo do token.
+  // - Bases SIGMAN/quickgestor exigem x-api-key (+ x-painel-token ou domínio/
+  //   login/senha no plano ilimitado).
+  const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+  let bearerToken = settings.getString('sigma_panel_token')
+  if (!bearerToken && !/^pnl_/.test(apiKey)) bearerToken = apiKey
+
+  const headers = { 'Content-Type': 'application/json' }
+  if (isSigmabBase) {
+    if (!bearerToken) {
       return c.json(400, {
         success: false,
         message:
-          'Modo "Domínio, Login e Senha" selecionado, mas faltam credenciais obrigatórias: ' +
-          missingCreds.join(', ') +
-          '. Preencha-as nas Configurações antes de sincronizar.',
+          'A base "' +
+          apiUrl +
+          '" usa a Reseller API do Sigma, que exige um token Bearer. ' +
+          'Cadastre o token gerado na página de integração do painel Sigma (o prefixo "pnl_" ' +
+          'é opcional) e salve antes de sincronizar.',
       })
     }
-    headers['x-painel-dominio'] = dom
-    headers['x-painel-login'] = usr
-    headers['x-painel-senha'] = pwd
+    headers.Authorization = 'Bearer ' + bearerToken
   } else {
-    const token = settings.getString('sigma_panel_token')
-    if (!token) {
-      return c.json(400, {
-        success: false,
-        message:
-          'Modo "Token do Painel" selecionado, mas o Token do Painel (x-painel-token) está vazio. ' +
-          'Cadastre o painel na área do cliente da API e cole aqui o token que começa com "pnl_" — ' +
-          'sem ele o Sigma recusa a chamada com HTTP 401.',
-      })
+    headers['x-api-key'] = apiKey
+    const mode = settings.getString('sigma_auth_mode') || 'token'
+    if (mode === 'credentials') {
+      const dom = settings.getString('sigma_domain')
+      const usr = settings.getString('sigma_master_user')
+      const pwd = settings.getString('sigma_password')
+      const missingCreds = []
+      if (!dom) missingCreds.push('Domínio do painel (x-painel-dominio)')
+      if (!usr) missingCreds.push('Login do painel (x-painel-login)')
+      if (!pwd) missingCreds.push('Senha do painel (x-painel-senha)')
+      if (missingCreds.length > 0) {
+        return c.json(400, {
+          success: false,
+          message:
+            'Modo "Domínio, Login e Senha" selecionado, mas faltam credenciais obrigatórias: ' +
+            missingCreds.join(', ') +
+            '. Preencha-as nas Configurações antes de sincronizar.',
+        })
+      }
+      headers['x-painel-dominio'] = dom
+      headers['x-painel-login'] = usr
+      headers['x-painel-senha'] = pwd
+    } else {
+      if (!bearerToken) {
+        return c.json(400, {
+          success: false,
+          message:
+            'Modo "Token do Painel" selecionado, mas o Token do Painel (x-painel-token) está vazio. ' +
+            'Cadastre o painel na área do cliente da API e cole aqui o token do painel — o prefixo ' +
+            '"pnl_" é opcional (tokens do painel sigmab.pro vêm sem ele). ' +
+            'Sem ele o Sigma recusa a chamada com HTTP 401.',
+        })
+      }
+      headers['x-painel-token'] = bearerToken
     }
-    headers['x-painel-token'] = token
   }
 
   const masterUser = (settings.getString('sigma_master_user') || '').trim().toLowerCase()
@@ -195,21 +275,59 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
     )
   }
 
+  // helpers locais: a Reseller API (painéis sigmab.pro) devolve listas Laravel
+  // paginadas no campo "data"; a SIGMAN devolve "servers"/"users"/"resellers".
+  const extractList = (resJson, sigmanKeys) => {
+    if (Array.isArray(resJson)) return resJson
+    for (const k of sigmanKeys) {
+      if (Array.isArray(resJson[k])) return resJson[k]
+    }
+    if (resJson.data && Array.isArray(resJson.data.data)) return resJson.data.data
+    if (Array.isArray(resJson.data)) return resJson.data
+    return []
+  }
+  const fetchAllPaged = (path) => {
+    if (!isSigmabBase) {
+      const res = $http.send({ url: apiUrl + path, method: 'GET', headers, timeout: 45 })
+      return { res: res, list: null }
+    }
+    // Reseller API: paginação page/per_page (padrão 15 — buscar tudo)
+    let page = 1
+    const all = []
+    let lastRes = null
+    for (let i = 0; i < 40; i++) {
+      const sep = path.includes('?') ? '&' : '?'
+      const res = $http.send({
+        url: apiUrl + path + sep + 'page=' + page + '&per_page=100',
+        method: 'GET',
+        headers: headers,
+        timeout: 45,
+      })
+      lastRes = res
+      if (res.statusCode !== 200) break
+      let json = {}
+      try {
+        json = JSON.parse(res.raw)
+      } catch (_) {}
+      const batch = extractList(json, [])
+      all.push(...batch)
+      const lastPage = parseInt((json.meta && json.meta.last_page) || json.last_page || '1', 10)
+      if (!batch.length || (lastPage && page >= lastPage)) break
+      page++
+    }
+    return { res: lastRes, list: all }
+  }
+
   // 2.1 Importar Servidores e Pacotes (GET /servers)
   try {
-    const serversRes = $http.send({
-      url: apiUrl + '/servers',
-      method: 'GET',
-      headers: headers,
-      timeout: 25,
-    })
-
-    if (serversRes.statusCode === 200) {
-      const resJson = JSON.parse(serversRes.raw)
+    const serversRes = fetchAllPaged('/servers')
+    if (serversRes.res.statusCode === 200) {
+      const resJson =
+        serversRes.list !== null ? { data: { data: serversRes.list } } : JSON.parse(serversRes.raw)
       if (resJson.success === false) {
         throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
       }
-      const serverList = resJson.servers || []
+      const serverList = extractList(resJson, ['servers'])
 
       const serversCol = $app.findCollectionByNameOrId('servers')
       const plansCol = $app.findCollectionByNameOrId('plans')
@@ -233,7 +351,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         $app.save(serverRec)
         syncStats.servers++
 
-        const packages = s.packages || []
+        const packages = s.packages || s.server_packages || []
         for (const p of packages) {
           let planRec
           try {
@@ -264,32 +382,29 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         }
       }
     } else {
-      handleSectionResponse('servidores', serversRes)
+      handleSectionResponse('servidores', serversRes.res)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar servidores: ' + (err.message || String(err)))
   }
 
-  // 2.2 Importar Revendas (GET /resellers?todos=true)
+  // 2.2 Importar Revendas (GET /resellers?todos=true ou /resellers paginado)
   const directResellerUsernames = new Set()
   if (masterUser) {
     directResellerUsernames.add(masterUser)
   }
 
   try {
-    const resellersRes = $http.send({
-      url: apiUrl + '/resellers?todos=true',
-      method: 'GET',
-      headers: headers,
-      timeout: 30,
-    })
-
-    if (resellersRes.statusCode === 200) {
-      const resJson = JSON.parse(resellersRes.raw)
+    const resellersRes = fetchAllPaged('/resellers?todos=true')
+    if (resellersRes.res.statusCode === 200) {
+      const resJson =
+        resellersRes.list !== null
+          ? { data: { data: resellersRes.list } }
+          : JSON.parse(resellersRes.raw)
       if (resJson.success === false) {
         throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
       }
-      const resellersList = resJson.resellers || resJson.users || []
+      const resellersList = extractList(resJson, ['resellers', 'users'])
       const resellersCol = $app.findCollectionByNameOrId('resellers')
       syncStats.sectionsAttempted.push('revendedores')
 
@@ -365,27 +480,22 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         syncStats.resellers++
       }
     } else {
-      handleSectionResponse('revendedores', resellersRes)
+      handleSectionResponse('revendedores', resellersRes.res)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))
   }
 
-  // 2.3 Importar Clientes (GET /users?todos=true)
+  // 2.3 Importar Clientes (GET /customers paginado na Reseller API; /users na SIGMAN)
   try {
-    const clientsRes = $http.send({
-      url: apiUrl + '/users?todos=true',
-      method: 'GET',
-      headers: headers,
-      timeout: 45,
-    })
-
-    if (clientsRes.statusCode === 200) {
-      const resJson = JSON.parse(clientsRes.raw)
+    const clientsRes = fetchAllPaged(isSigmabBase ? '/customers' : '/users?todos=true')
+    if (clientsRes.res.statusCode === 200) {
+      const resJson =
+        clientsRes.list !== null ? { data: { data: clientsRes.list } } : JSON.parse(clientsRes.raw)
       if (resJson.success === false) {
         throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
       }
-      const userList = resJson.users || []
+      const userList = extractList(resJson, ['users', 'customers'])
       const clientsCol = $app.findCollectionByNameOrId('clients')
       syncStats.sectionsAttempted.push('clientes')
 
@@ -458,7 +568,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         syncStats.clients++
       }
     } else {
-      handleSectionResponse('clientes', clientsRes)
+      handleSectionResponse('clientes', clientsRes.res)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar clientes: ' + (err.message || String(err)))
@@ -814,10 +924,15 @@ routerAdd('POST', '/backend/v1/billing/confirm-and-renew', (c) => {
       let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
       apiUrl = apiUrl.replace(/\/+$/, '')
 
+      // Autenticação tolerante a prefixo (tokens sigmab.pro vêm sem "pnl_").
+      const rawKey = settings.getString('sigma_api_key')
+      const rawToken = settings.getString('sigma_panel_token')
+      const renewToken = rawToken || (!/^pnl_/.test(rawKey) ? rawKey : '')
       const headers = {
         'Content-Type': 'application/json',
-        'x-api-key': settings.getString('sigma_api_key'),
+        'x-api-key': rawKey,
       }
+      if (renewToken) headers['x-painel-token'] = renewToken
       const mode = settings.getString('sigma_auth_mode')
       if (mode === 'credentials') {
         const dom = settings.getString('sigma_domain')
@@ -826,9 +941,6 @@ routerAdd('POST', '/backend/v1/billing/confirm-and-renew', (c) => {
         if (dom) headers['x-painel-dominio'] = dom
         if (usr) headers['x-painel-login'] = usr
         if (pwd) headers['x-painel-senha'] = pwd
-      } else {
-        const token = settings.getString('sigma_panel_token')
-        if (token) headers['x-painel-token'] = token
       }
 
       try {

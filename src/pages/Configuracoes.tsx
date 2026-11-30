@@ -288,7 +288,8 @@ export default function Configuracoes() {
                     placeholder="https://apiiptv.quickgestor.com/api"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Endpoint REST oficial padrão da API Sigma.
+                    Endpoint REST da API Sigma da sua conta. A URL configurada aqui é sempre
+                    respeitada (ex.: https://atualiza.sigmab.pro/api/integration/v1).
                   </p>
                 </div>
 
@@ -330,7 +331,7 @@ export default function Configuracoes() {
                     <div className="flex items-center space-x-2">
                       <RadioGroupItem value="token" id="mode-token" />
                       <Label htmlFor="mode-token" className="cursor-pointer font-normal">
-                        Token do Painel (x-painel-token: pnl_...)
+                        Token do Painel (x-painel-token)
                       </Label>
                     </div>
                     <div className="flex items-center space-x-2">
@@ -349,10 +350,12 @@ export default function Configuracoes() {
                       id="sigma_panel_token"
                       value={sigmaPanelToken}
                       onChange={(e) => setSigmaPanelToken(e.target.value)}
-                      placeholder="pnl_xxxxxxxxxxxx"
+                      placeholder="Token do painel Sigma (com ou sem prefixo pnl_)"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Token do painel cadastrado no portal Sigma.
+                      Token do painel cadastrado no portal Sigma. O prefixo "pnl_" é opcional —
+                      tokens de painéis sigmab.pro vêm sem ele. Se deixar vazio, usamos a própria
+                      Chave de Acesso como token do painel.
                     </p>
                   </div>
                 ) : (
