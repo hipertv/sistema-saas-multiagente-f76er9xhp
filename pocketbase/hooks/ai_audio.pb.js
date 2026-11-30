@@ -1,6 +1,9 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Atendimento por áudio — transcrição ElevenLabs + resposta por texto ou áudio
+ * Atendimento por áudio — transcrição ElevenLabs + resposta por texto ou áudio.
+ * O texto da resposta vem do motor de IA (aiLlmChat): chave própria
+ * cadastrada em Motores IA prevalece; sem chave, o gateway nativo do Skip
+ * Cloud responde.
  */
 
 routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
@@ -53,33 +56,46 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
   }
   if (!transcript) return c.json(200, { success: false, message: 'A transcrição veio vazia.' })
 
-  // 2. Acionar o agente (vendas por padrão)
+  // 2. Definir o agente (vendas por padrão)
   let agentSlug = String(body.agent_slug || 'vendas-atendente').trim()
   if (['vendas-atendente', 'suporte-atendente', 'financeiro-atendente'].indexOf(agentSlug) === -1) {
     agentSlug = 'vendas-atendente'
   }
-  let agent
+
+  // Prompts por agente (mesmos do atendimento por texto)
+  const FALLBACK =
+    'Você é o Atendente de Vendas do Gestor SaaS IPTV. Responda em português do Brasil, de forma comercial e direta, usando apenas as informações fornecidas.'
+  const PROMPT_FIELD = {
+    'vendas-atendente': 'vendas_system_prompt',
+    'suporte-atendente': 'suporte_system_prompt',
+    'financeiro-atendente': 'financeiro_system_prompt',
+  }
+  let systemPrompt = FALLBACK
   try {
-    agent = $ai.agent(agentSlug)
-  } catch (err) {
+    const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
+    const custom = s ? String(s.getString(PROMPT_FIELD[agentSlug] || '') || '').trim() : ''
+    if (custom) systemPrompt = custom
+  } catch (_) {}
+
+  const out = aiLlmChat({
+    systemPrompt: systemPrompt,
+    messages: [
+      {
+        role: 'user',
+        content: 'Transcrição do áudio enviado pelo contato: "' + transcript + '"',
+      },
+    ],
+    maxTokens: 700,
+    temperature: 0.6,
+  })
+  if (!out.ok) {
     return c.json(503, {
       success: false,
-      message: 'Agente não encontrado: ' + (err.message || String(err)),
+      message: 'Falha ao gerar a resposta de IA após a transcrição: ' + (out.error || ''),
     })
   }
 
-  let aiContent = ''
-  try {
-    const result = agent.chat({ user_id: 'audio-' + authRecord.id, message: transcript })
-    aiContent = String((result && result.content) || '')
-  } catch (err) {
-    return c.json(503, {
-      success: false,
-      message: 'Falha ao acionar o agente após a transcrição: ' + (err.message || String(err)),
-    })
-  }
-
-  const reply = String(aiContent || '').trim()
+  const reply = String(out.content || '').trim()
 
   // 3. Responder por áudio (TTS), se pedido
   let ttsBase64 = ''
@@ -108,7 +124,10 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
     audit.set('author', authRecord.getString('email') || 'Admin')
     audit.set('action', 'AI_AUDIO_REPLY')
     audit.set('target', 'Áudio → ' + agentSlug)
-    audit.set('details', 'Transcrição: ' + transcript.slice(0, 180))
+    audit.set(
+      'details',
+      'Transcrição: ' + transcript.slice(0, 180) + ' (motor ' + (out.provider || 'NATIVO') + ')',
+    )
     audit.set('result', 'SUCCESS')
     $app.save(audit)
   } catch (_) {}
@@ -119,5 +138,6 @@ routerAdd('POST', '/backend/v1/atendimento/audio', (c) => {
     agent_slug: agentSlug,
     response: reply,
     audio_base64: ttsBase64 || null,
+    motor: { provider: out.provider, model: out.model },
   })
 })

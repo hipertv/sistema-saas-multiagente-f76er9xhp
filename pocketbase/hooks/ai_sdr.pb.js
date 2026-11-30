@@ -1,11 +1,27 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * SDR Inteligente — qualificação de leads via agente nativo (sdr-qualifier)
+ * SDR Inteligente — qualificação de leads (LLM via aiLlmChat).
+ * Chave própria cadastrada em Motores IA prevalece; sem chave, o gateway
+ * nativo do Skip Cloud responde.
  */
+
+// ATENÇÃO (JSVM): declarações top-level deste arquivo não são visíveis dentro
+// dos callbacks — todo o código declarado aqui fica DENTRO do callback.
 
 routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
   const authRecord = c.auth
   if (!authRecord) return c.json(401, { success: false, message: 'Não autorizado' })
+
+  const AI_SDR_SYSTEM_PROMPT =
+    'Você é o SDR Inteligente do Gestor SaaS IPTV (provedor de internet/TV por assinatura). ' +
+    'Sua função é qualificar leads entrantes e responder como vendedor consultivo.\n\n' +
+    'PASSO 1 — Analise a mensagem do lead (formato: "DADOS DO LEAD:" em JSON + "MENSAGEM DO LEAD:").\n' +
+    'PASSO 2 — Devolva a RESPOSTA DE VENDAS em 1-3 frases, natural, em português do Brasil, confirmando o interesse e puxando a próxima etapa (plano, valor, dados para cadastro).\n' +
+    'PASSO 3 — Na ÚLTIMA linha do seu output, escreva exatamente uma linha:\n' +
+    'ANALISE:{"score": <0-100>, "qualified": <true|false>, "summary": "<1 frase>", "next_followup_at": "<YYYY-MM-DD ou vazio>", "stage": "<NOVO|CONTATO|PROPOSTA|NEGOCIACAO|GANHO|PERDIDO>"}\n\n' +
+    'Regras de pontuação: interessado em plano +60; valor/forma de pagamento mencionado +20; urgência/prazo +10; já foi cliente +10. qualified=true quando score>=70.\n' +
+    'Se pedirem assinatura/renovação, sugira que o atendente envie a fatura via Pix no app.\n' +
+    'Use APENAS os dados fornecidos — nunca invente preços, planos ou prazos.'
 
   let body = {}
   try {
@@ -79,15 +95,13 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     $app.save(inter)
   } catch (_) {}
 
-  let agent
+  // System prompt customizado (ai_settings.sdr_system_prompt) tem prioridade
+  let systemPrompt = AI_SDR_SYSTEM_PROMPT
   try {
-    agent = $ai.agent('sdr-qualifier')
-  } catch (err) {
-    return c.json(503, {
-      success: false,
-      message: 'Agente SDR não encontrado: ' + (err.message || String(err)),
-    })
-  }
+    const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
+    const custom = s ? String(s.getString('sdr_system_prompt') || '').trim() : ''
+    if (custom) systemPrompt = custom
+  } catch (_) {}
 
   const leadData = {
     nome: lead.getString('name'),
@@ -97,24 +111,27 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     origem: lead.getString('source'),
     score_atual: lead.getInt('score'),
   }
-  const prompt = 'DADOS DO LEAD: ' + JSON.stringify(leadData) + '\nMENSAGEM DO LEAD: ' + message
 
-  let aiContent = ''
-  let analysis = null
-  try {
-    const result = agent.chat({ user_id: 'sdr-' + lead.id, message: prompt })
-    aiContent = String((result && result.content) || '')
-  } catch (err) {
+  const out = aiLlmChat({
+    systemPrompt: systemPrompt,
+    messages: [
+      {
+        role: 'user',
+        content: 'DADOS DO LEAD: ' + JSON.stringify(leadData) + '\nMENSAGEM DO LEAD: ' + message,
+      },
+    ],
+    maxTokens: 800,
+    temperature: 0.5,
+  })
+  if (!out.ok) {
     return c.json(503, {
       success: false,
-      message:
-        'Falha ao acionar o SDR de IA: ' +
-        (err.message || String(err)) +
-        '. Verifique a chave do motor ativo em Motores IA.',
+      message: 'Falha ao acionar o SDR de IA: ' + (out.error || 'erro desconhecido'),
     })
   }
 
-  let clean = String(aiContent || '').trim()
+  let clean = String(out.content || '').trim()
+  let analysis = null
   const m = clean.match(/ANALISE[:\s]*(\{[\s\S]*?\})\s*$/)
   if (m) {
     try {
@@ -179,7 +196,13 @@ routerAdd('POST', '/backend/v1/sdr/lead-message', (c) => {
     audit.set('target', 'Lead ' + lead.getString('name'))
     audit.set(
       'details',
-      'Score ' + lead.getInt('score') + ', qualificado=' + lead.getBool('qualified'),
+      'Score ' +
+        lead.getInt('score') +
+        ', qualificado=' +
+        lead.getBool('qualified') +
+        ' (motor ' +
+        (out.provider || 'NATIVO') +
+        ')',
     )
     audit.set('result', 'SUCCESS')
     $app.save(audit)

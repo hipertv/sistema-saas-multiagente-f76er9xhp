@@ -15,17 +15,25 @@ import {
   setProvider,
   testEvolution,
   testMotor,
+  type EffectiveProvider,
   type LlmProvider,
   type MotorsInfo,
 } from '@/services/ai'
 
 const PROVIDER_CARDS: {
-  key: LlmProvider
+  key: EffectiveProvider
   name: string
   desc: string
   accent: string
   ring: string
 }[] = [
+  {
+    key: 'NATIVO',
+    name: 'Nativo (Skip Cloud)',
+    desc: 'Gateway de IA gerenciado pelo Skip Cloud — funciona sem nenhuma chave própria, sem custo extra de configuração.',
+    accent: 'from-amber-500 to-orange-600',
+    ring: 'ring-amber-500/60',
+  },
   {
     key: 'GEMINI',
     name: 'Google Gemini',
@@ -68,7 +76,7 @@ export default function MotoresIA() {
   const [info, setInfo] = useState<MotorsInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [testing, setTesting] = useState<LlmProvider | null>(null)
+  const [testing, setTesting] = useState<EffectiveProvider | null>(null)
   const [testingEvo, setTestingEvo] = useState(false)
   const [openaiKey, setOpenaiKey] = useState('')
   const [geminiKey, setGeminiKey] = useState('')
@@ -99,22 +107,26 @@ export default function MotoresIA() {
     load()
   }, [])
 
-  async function handleSelectProvider(p: LlmProvider) {
+  async function handleSelectProvider(p: EffectiveProvider) {
     if (!info || info.provider === p) return
+    if (p === 'NATIVO') {
+      toast.info('O gateway nativo é o padrão: basta limpar a chave do provedor preferido.')
+      return
+    }
     try {
       const res = await setProvider(p)
       if (!res.success) {
         toast.error('Não foi possível trocar o motor', { description: res.message })
         return
       }
-      toast.success(`Motor ativo: ${PROVIDER_CARDS.find((c) => c.key === p)?.name}`)
+      toast.success(`Motor preferido: ${PROVIDER_CARDS.find((c) => c.key === p)?.name}`)
       await load()
     } catch (err) {
       toast.error('Erro ao trocar o motor', { description: String((err as Error).message) })
     }
   }
 
-  async function handleTest(p: LlmProvider) {
+  async function handleTest(p: EffectiveProvider) {
     setTesting(p)
     try {
       const res = await testMotor({
@@ -200,14 +212,18 @@ export default function MotoresIA() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         {PROVIDER_CARDS.map((p) => {
-          const active = info?.provider === p.key
-          const status = info?.motors?.[p.key]
+          const active =
+            p.key === 'NATIVO' ? info?.effective_provider === 'NATIVO' : info?.provider === p.key
+          const isNative = p.key === 'NATIVO'
+          const status = isNative ? null : info?.motors?.[p.key]
           return (
             <Card
               key={p.key}
               onClick={() => handleSelectProvider(p.key)}
+              aria-disabled={isNative}
               className={cn(
-                'card-hover cursor-pointer border-white/10 transition-all',
+                'card-hover transition-all',
+                isNative ? 'border-white/10' : 'cursor-pointer border-white/10',
                 active && 'ring-2 ' + p.ring,
               )}
             >
@@ -221,60 +237,88 @@ export default function MotoresIA() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">{p.desc}</p>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    status?.configured
-                      ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
-                      : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
-                  )}
-                >
-                  {status?.configured ? 'Chave configurada' : 'Chave não cadastrada'}
-                </Badge>
-                <div className="space-y-2">
-                  <Label htmlFor={`key-${p.key}`} className="text-xs">
-                    {status?.configured ? 'Trocar chave (opcional)' : 'API Key'}
-                  </Label>
-                  <Input
-                    id={`key-${p.key}`}
-                    type="password"
-                    value={p.key === 'OPENAI' ? openaiKey : geminiKey}
-                    onChange={(e) =>
-                      p.key === 'OPENAI'
-                        ? setOpenaiKey(e.target.value)
-                        : setGeminiKey(e.target.value)
-                    }
-                    placeholder={
-                      status?.configured ? '•••••••• (deixe vazio para manter)' : 'sk-… / AIza…'
-                    }
-                    autoComplete="off"
-                  />
-                  <Label htmlFor={`model-${p.key}`} className="text-xs">
-                    Modelo
-                  </Label>
-                  <Input
-                    id={`model-${p.key}`}
-                    value={p.key === 'OPENAI' ? openaiModel : geminiModel}
-                    onChange={(e) =>
-                      p.key === 'OPENAI'
-                        ? setOpenaiModel(e.target.value)
-                        : setGeminiModel(e.target.value)
-                    }
-                    placeholder={p.key === 'OPENAI' ? 'gpt-4.1-mini' : 'gemini-2.5-flash'}
-                    autoComplete="off"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={testing === p.key}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleTest(p.key)
-                    }}
-                  >
-                    {testing === p.key ? 'Testando…' : 'Testar conexão'}
-                  </Button>
-                </div>
+                {isNative ? (
+                  <>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        info?.native_available
+                          ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
+                          : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
+                      )}
+                    >
+                      {info?.native_available ? 'Disponível no backend' : 'Indisponível no backend'}
+                    </Badge>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={testing === 'NATIVO'}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleTest('NATIVO')
+                      }}
+                    >
+                      {testing === 'NATIVO' ? 'Testando…' : 'Testar conexão'}
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        status?.configured
+                          ? 'border-lime-500/30 bg-lime-500/10 text-lime-400'
+                          : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
+                      )}
+                    >
+                      {status?.configured ? 'Chave configurada' : 'Chave não cadastrada'}
+                    </Badge>
+                    <div className="space-y-2">
+                      <Label htmlFor={`key-${p.key}`} className="text-xs">
+                        {status?.configured ? 'Trocar chave (opcional)' : 'API Key'}
+                      </Label>
+                      <Input
+                        id={`key-${p.key}`}
+                        type="password"
+                        value={p.key === 'OPENAI' ? openaiKey : geminiKey}
+                        onChange={(e) =>
+                          p.key === 'OPENAI'
+                            ? setOpenaiKey(e.target.value)
+                            : setGeminiKey(e.target.value)
+                        }
+                        placeholder={
+                          status?.configured ? '•••••••• (deixe vazio para manter)' : 'sk-… / AIza…'
+                        }
+                        autoComplete="off"
+                      />
+                      <Label htmlFor={`model-${p.key}`} className="text-xs">
+                        Modelo
+                      </Label>
+                      <Input
+                        id={`model-${p.key}`}
+                        value={p.key === 'OPENAI' ? openaiModel : geminiModel}
+                        onChange={(e) =>
+                          p.key === 'OPENAI'
+                            ? setOpenaiModel(e.target.value)
+                            : setGeminiModel(e.target.value)
+                        }
+                        placeholder={p.key === 'OPENAI' ? 'gpt-4.1-mini' : 'gemini-2.5-flash'}
+                        autoComplete="off"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={testing === p.key}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleTest(p.key)
+                        }}
+                      >
+                        {testing === p.key ? 'Testando…' : 'Testar conexão'}
+                      </Button>
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
           )

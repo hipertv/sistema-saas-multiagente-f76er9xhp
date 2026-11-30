@@ -3,6 +3,9 @@ import pb from '@/lib/pocketbase/client'
 const BASE = '/backend/v1'
 
 export type LlmProvider = 'GEMINI' | 'OPENAI'
+// "NATIVO" não é um provedor cadastrável (não tem chave própria): é o
+// gateway do Skip Cloud que responde quando o motor preferido não tem chave.
+export type EffectiveProvider = LlmProvider | 'NATIVO'
 
 export interface MotorStatus {
   configured: boolean
@@ -11,7 +14,9 @@ export interface MotorStatus {
 
 export interface MotorsInfo {
   success: boolean
-  provider: LlmProvider
+  provider: EffectiveProvider
+  effective_provider: EffectiveProvider
+  native_available: boolean
   motors: Record<LlmProvider, MotorStatus>
   evolution_configured: boolean
   audio_reply_enabled: boolean
@@ -50,7 +55,7 @@ export async function setProvider(
 }
 
 export async function testMotor(payload: {
-  provider: LlmProvider
+  provider: EffectiveProvider
   openai_api_key?: string
   gemini_api_key?: string
   model?: string

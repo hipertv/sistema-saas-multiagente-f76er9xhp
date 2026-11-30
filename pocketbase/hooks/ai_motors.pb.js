@@ -2,8 +2,12 @@
 
 /**
  * Motores Multi-LLM do Gestor SaaS IPTV:
- * status, troca de provedor (Gemini/OpenAI), teste de conexão e
- * salvamento de credenciais/prompts. Toda lógica inline (JSVM).
+ * status, troca de provedor (Gemini/OpenAI), teste de conexão (incl. NATIVO) e
+ * salvamento de credenciais/prompts.
+ *
+ * Provedor efetivo (calculado em ai_llm_common.pb.js): com chave própria do
+ * provedor preferido cadastrada, ela prevalece (override); sem chave, o
+ * gateway nativo do Skip Cloud (SKIP_AI_GATEWAY_URL) responde.
  */
 
 routerAdd('GET', '/backend/v1/ai/motors', (c) => {
@@ -15,10 +19,16 @@ routerAdd('GET', '/backend/v1/ai/motors', (c) => {
     s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
   } catch (_) {}
 
+  const saved = s ? String(s.getString('llm_provider') || '').trim() : ''
+  const nativeReady = aiLlmNativeAvailable()
+  const effective = aiLlmEffectiveProvider(saved, s)
+
   const has = (v) => !!String(v || '').trim()
   return c.json(200, {
     success: true,
-    provider: s ? s.getString('llm_provider') || 'GEMINI' : 'GEMINI',
+    provider: saved || 'NATIVO',
+    effective_provider: effective,
+    native_available: nativeReady,
     motors: {
       GEMINI: {
         configured: s ? has(s.getString('gemini_api_key')) : false,
@@ -80,9 +90,9 @@ routerAdd('POST', '/backend/v1/ai/motors/provider', (c) => {
     rec.set('target', 'Motores IA')
     rec.set(
       'details',
-      'Provedor ativo alterado para ' +
+      'Provedor preferido alterado para ' +
         provider +
-        (hasKey ? '' : ' (atenção: sem chave cadastrada)'),
+        (hasKey ? '' : ' (sem chave própria — o gateway nativo do Skip Cloud responderá)'),
     )
     rec.set('result', 'SUCCESS')
     $app.save(rec)
@@ -111,20 +121,20 @@ routerAdd('POST', '/backend/v1/ai/motors/test', (c) => {
   } catch (_) {}
 
   const provider = String(
-    body.provider || (s ? s.getString('llm_provider') : 'GEMINI'),
+    body.provider || (s ? s.getString('llm_provider') : 'NATIVO'),
   ).toUpperCase()
   let apiKey = ''
   let model = ''
   if (provider === 'OPENAI') {
     apiKey = String(body.openai_api_key || (s ? s.getString('openai_api_key') : '') || '').trim()
     model = String(body.model || (s ? s.getString('openai_model') : '') || 'gpt-4o-mini').trim()
-  } else {
+  } else if (provider === 'GEMINI') {
     apiKey = String(body.gemini_api_key || (s ? s.getString('gemini_api_key') : '') || '').trim()
     model = String(
       body.model || (s ? s.getString('gemini_model') : '') || 'gemini-2.0-flash',
     ).trim()
   }
-  if (!apiKey) {
+  if (provider !== 'NATIVO' && !apiKey) {
     return c.json(200, {
       success: false,
       message: 'Informe a chave de API do provedor antes de testar.',
@@ -158,29 +168,51 @@ routerAdd('POST', '/backend/v1/ai/motors/test', (c) => {
         provider: 'OPENAI',
       })
     }
-    const res = $http.send({
-      url:
-        'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(model) +
-        ':generateContent?key=' +
-        encodeURIComponent(apiKey),
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Responda apenas: OK' }] }] }),
-      timeout: 20,
+    if (provider === 'GEMINI') {
+      const res = $http.send({
+        url:
+          'https://generativelanguage.googleapis.com/v1beta/models/' +
+          encodeURIComponent(model) +
+          ':generateContent?key=' +
+          encodeURIComponent(apiKey),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Responda apenas: OK' }] }] }),
+        timeout: 20,
+      })
+      if (res.statusCode === 200) {
+        return c.json(200, {
+          success: true,
+          message: 'Gemini conectado! Modelo: ' + model,
+          provider: 'GEMINI',
+          model: model,
+        })
+      }
+      return c.json(200, {
+        success: false,
+        message: 'Gemini respondeu HTTP ' + res.statusCode + ': ' + res.raw,
+        provider: 'GEMINI',
+      })
+    }
+
+    // NATIVO — gera uma resposta real pelo gateway do Skip Cloud
+    const out = aiLlmChat({
+      systemPrompt: 'Você é um teste de conectividade. Responda em português do Brasil.',
+      messages: [{ role: 'user', content: 'Diga exatamente: conexão nativa OK' }],
+      maxTokens: 500,
     })
-    if (res.statusCode === 200) {
+    if (out.ok) {
       return c.json(200, {
         success: true,
-        message: 'Gemini conectado! Modelo: ' + model,
-        provider: 'GEMINI',
-        model: model,
+        message: 'Gateway nativo do Skip Cloud conectado! Resposta: ' + out.content,
+        provider: 'NATIVO',
+        model: out.model || 'skip-gateway',
       })
     }
     return c.json(200, {
       success: false,
-      message: 'Gemini respondeu HTTP ' + res.statusCode + ': ' + res.raw,
-      provider: 'GEMINI',
+      message: 'Falha no gateway nativo: ' + out.error,
+      provider: 'NATIVO',
     })
   } catch (err) {
     return c.json(200, {
