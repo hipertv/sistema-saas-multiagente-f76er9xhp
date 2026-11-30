@@ -77,12 +77,11 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
     }
   }
 
-  // Bases Reseller API usam /customers/by-username/{username} como teste
-  // barato de autenticação (o /me pode estar desabilitado em alguns painéis);
-  // bases SIGMAN usam /me.
-  const probeEndpoint = isSigmabBase
-    ? '/customers/by-username/' + encodeURIComponent(masterUser || 'super-atualiza')
-    : '/me'
+  // Bases Reseller API usam GET /customers?per_page=1 como probe barato:
+  // valida base + token Bearer com a MESMA chamada que a sincronização usa
+  // com sucesso (por username dá 404 quando o login master não existe e
+  // aparecia como "HTTP 404" no teste de conexão). Bases SIGMAN usam /me.
+  const probeEndpoint = isSigmabBase ? '/customers?per_page=1' : '/me'
 
   // Base configurada pelo usuário tem prioridade. O fallback para
   // https://apiiptv.quickgestor.com/api existe APENAS se nenhuma URL válida
@@ -119,17 +118,18 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
       apiMessage = errData.message || errData.error || ''
     } catch (_) {}
 
-    // 404 no probe do painel sigmab significa usuário master não encontrado
+    // 404 no probe da base sigmab significa usuário master não encontrado
     // (a API está acessível e o token é válido, mas a conta não existe lá).
-    if (isSigmabBase && res.statusCode === 404 && apiMessage) {
+    if (isSigmabBase && res.statusCode === 404) {
       return c.json(200, {
         success: false,
         statusCode: res.statusCode,
         message:
-          'API acessível com o token informado, porém o usuário master "' +
-          masterUser +
-          '" não foi encontrado no painel: ' +
-          apiMessage,
+          'HTTP 404 em ' +
+          apiUrl +
+          probeEndpoint +
+          ' — o endpoint de teste não existe nesta ' +
+          'base da Reseller API. Verifique a URL configurada (ex.: https://atualiza.sigmab.pro/api/integration/v1).',
         data: errData,
         tried: tried,
       })
@@ -395,7 +395,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
   }
 
   try {
-    const resellersRes = fetchAllPaged('/resellers?todos=true')
+    const resellersRes = fetchAllPaged(isSigmabBase ? '/resellers' : '/resellers?todos=true')
     if (resellersRes.res.statusCode === 200) {
       const resJson =
         resellersRes.list !== null
@@ -480,7 +480,26 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         syncStats.resellers++
       }
     } else {
-      handleSectionResponse('revendedores', resellersRes.res)
+      if (isSigmabBase && resellersRes.res.statusCode === 404) {
+        // Aviso EXPLÍCITO e legível: a Reseller API desta base (sigmab.pro)
+        // não expõe /resellers para este token/plano — NÃO é erro de rede.
+        syncStats.sectionsAttempted.push('revendedores')
+        let resErr = {}
+        try {
+          resErr = JSON.parse(resellersRes.res.raw) || {}
+        } catch (_) {}
+        const resApiMsg = resErr.message || resErr.error || ''
+        syncStats.errors.push(
+          'Revendedores: GET ' +
+            apiUrl +
+            '/resellers respondeu HTTP 404' +
+            (resApiMsg ? ' — ' + resApiMsg : '') +
+            '. A Reseller API deste painel sigmab.pro não disponibiliza o endpoint de revendedores ' +
+            'para este token; a sincronização continua com clientes, servidores e planos.',
+        )
+      } else {
+        handleSectionResponse('revendedores', resellersRes.res)
+      }
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))

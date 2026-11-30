@@ -132,7 +132,9 @@ export default function Configuracoes() {
 
       setTestResult({
         success: res.success,
-        message: res.message || (res.success ? 'Conexão OK' : 'Falha na conexão'),
+        message:
+          (res.statusCode ? 'HTTP ' + res.statusCode + ' — ' : '') +
+          (res.message || (res.success ? 'Conexão OK' : 'Falha na conexão')),
         details: res.data,
       })
 

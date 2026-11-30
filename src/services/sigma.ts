@@ -42,16 +42,34 @@ export async function saveSettings(id: string, data: Partial<Settings>): Promise
   }
 }
 
+export interface TestConnectionResponse {
+  success: boolean
+  statusCode?: number
+  message: string
+  data?: any
+  tried?: Array<{ base?: string; endpoint?: string; status?: number }>
+}
+
 export async function testSigmaConnection(payload: TestConnectionPayload) {
-  return await pb.send<{
-    success: boolean
-    statusCode: number
-    message: string
-    data?: any
-  }>('/backend/v1/sigma/test-connection', {
-    method: 'POST',
-    body: payload,
-  })
+  try {
+    return await pb.send<TestConnectionResponse>('/backend/v1/sigma/test-connection', {
+      method: 'POST',
+      body: payload,
+    })
+  } catch (err: any) {
+    // A rota pode falhar no nível do PocketBase (ex.: 400 sem settings,
+    // 401 de sessão expirada, rede). Preserva código HTTP + mensagem real.
+    const status: number | undefined =
+      err?.status ?? err?.response?.status ?? err?.data?.code ?? undefined
+    const apiMessage: string =
+      err?.response?.message || err?.data?.message || err?.message || 'Falha de comunicação'
+    return {
+      success: false,
+      statusCode: status,
+      message: apiMessage,
+      data: err?.data ?? undefined,
+    }
+  }
 }
 
 export async function triggerSigmaSync() {
