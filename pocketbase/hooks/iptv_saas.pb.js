@@ -623,7 +623,7 @@ routerAdd('POST', '/backend/v1/sigma/mark-example-data', (c) => {
     } catch (_) {
       return
     }
-    const records = $app.findRecordsByFilter(col, 'id != ""', '-created', 500, 0)
+    const records = $app.findRecordsByFilter(collectionName, 'id != ""', '-created', 500, 0)
     for (const rec of records) {
       let touched = false
       for (const f of fields) {

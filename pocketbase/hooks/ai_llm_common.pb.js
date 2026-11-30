@@ -16,10 +16,20 @@
  *   aiLlmStatus()                     → {effective, saved, native}
  */
 
-const aiLlmNativeUrl = () => String($os.getenv('SKIP_AI_GATEWAY_URL') || '').replace(/\/+$/, '')
-const aiLlmNativeKey = () => String($os.getenv('SKIP_AI_GATEWAY_API_KEY') || '').trim()
+// IMPORTANTE: usar `function` declarations (não const/arrow) — na JSVM do
+// PocketBase só declarações de função de nível superior viram globais
+// compartilhadas entre os arquivos de hook (ai_motors, ai_sdr etc.).
+function aiLlmNativeUrl() {
+  return String($os.getenv('SKIP_AI_GATEWAY_URL') || '').replace(/\/+$/, '')
+}
 
-const aiLlmNativeAvailable = () => !!(aiLlmNativeUrl() && aiLlmNativeKey())
+function aiLlmNativeKey() {
+  return String($os.getenv('SKIP_AI_GATEWAY_API_KEY') || '').trim()
+}
+
+function aiLlmNativeAvailable() {
+  return !!(aiLlmNativeUrl() && aiLlmNativeKey())
+}
 
 function aiLlmEffectiveProvider(savedProvider, settingsRecord) {
   const saved = String(savedProvider || '')
