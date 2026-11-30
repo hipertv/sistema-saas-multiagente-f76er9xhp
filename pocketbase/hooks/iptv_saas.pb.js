@@ -116,25 +116,54 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
   if (!apiKey) {
     return c.json(400, {
       success: false,
-      message: 'Configure a API Key do Sigma nas configurações antes de sincronizar.',
+      message: 'Configure a API Key (x-api-key) do Sigma nas configurações antes de sincronizar.',
     })
   }
 
+  // A API oficial fica em https://apiiptv.quickgestor.com/api. Se o usuário apontou
+  // para o painel web (ex.: *.sigmab.pro), corrija para a base correta da integração.
   let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
   apiUrl = apiUrl.replace(/\/+$/, '')
+  if (apiUrl.indexOf('sigmab.pro') !== -1 || apiUrl.indexOf('sigmab') !== -1) {
+    apiUrl = 'https://apiiptv.quickgestor.com/api'
+  }
 
+  // Autenticação conforme a documentação oficial: TODA rota exige x-api-key + identificação
+  // do painel (x-painel-token no modo token; domínio+login+senha no plano ilimitado).
   const headers = { 'Content-Type': 'application/json', 'x-api-key': apiKey }
-  const mode = settings.getString('sigma_auth_mode')
+  const mode = settings.getString('sigma_auth_mode') || 'token'
   if (mode === 'credentials') {
     const dom = settings.getString('sigma_domain')
     const usr = settings.getString('sigma_master_user')
     const pwd = settings.getString('sigma_password')
-    if (dom) headers['x-painel-dominio'] = dom
-    if (usr) headers['x-painel-login'] = usr
-    if (pwd) headers['x-painel-senha'] = pwd
+    const missingCreds = []
+    if (!dom) missingCreds.push('Domínio do painel (x-painel-dominio)')
+    if (!usr) missingCreds.push('Login do painel (x-painel-login)')
+    if (!pwd) missingCreds.push('Senha do painel (x-painel-senha)')
+    if (missingCreds.length > 0) {
+      return c.json(400, {
+        success: false,
+        message:
+          'Modo "Domínio, Login e Senha" selecionado, mas faltam credenciais obrigatórias: ' +
+          missingCreds.join(', ') +
+          '. Preencha-as nas Configurações antes de sincronizar.',
+      })
+    }
+    headers['x-painel-dominio'] = dom
+    headers['x-painel-login'] = usr
+    headers['x-painel-senha'] = pwd
   } else {
     const token = settings.getString('sigma_panel_token')
-    if (token) headers['x-painel-token'] = token
+    if (!token) {
+      return c.json(400, {
+        success: false,
+        message:
+          'Modo "Token do Painel" selecionado, mas o Token do Painel (x-painel-token) está vazio. ' +
+          'Cadastre o painel na área do cliente da API e cole aqui o token que começa com "pnl_" — ' +
+          'sem ele o Sigma recusa a chamada com HTTP 401.',
+      })
+    }
+    headers['x-painel-token'] = token
   }
 
   const masterUser = (settings.getString('sigma_master_user') || '').trim().toLowerCase()
@@ -145,6 +174,25 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
     resellers: 0,
     clients: 0,
     errors: [],
+    sectionsAttempted: [],
+    sectionsSucceeded: 0,
+  }
+
+  // helper local: trata a resposta crua da API Sigma e registra o erro real por seção
+  const handleSectionResponse = (sectionLabel, res) => {
+    syncStats.sectionsAttempted.push(sectionLabel)
+    let errData = {}
+    try {
+      errData = JSON.parse(res.raw) || {}
+    } catch (_) {}
+    const apiMessage = errData.message || errData.error || ''
+    syncStats.errors.push(
+      'Falha ao obter ' +
+        sectionLabel +
+        ': HTTP ' +
+        res.statusCode +
+        (apiMessage ? ' — ' + apiMessage : ''),
+    )
   }
 
   // 2.1 Importar Servidores e Pacotes (GET /servers)
@@ -158,10 +206,14 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
 
     if (serversRes.statusCode === 200) {
       const resJson = JSON.parse(serversRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
       const serverList = resJson.servers || []
 
       const serversCol = $app.findCollectionByNameOrId('servers')
       const plansCol = $app.findCollectionByNameOrId('plans')
+      syncStats.sectionsAttempted.push('servidores')
 
       for (const s of serverList) {
         let serverRec
@@ -212,7 +264,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         }
       }
     } else {
-      syncStats.errors.push('Falha ao obter servidores: ' + serversRes.statusCode)
+      handleSectionResponse('servidores', serversRes)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar servidores: ' + (err.message || String(err)))
@@ -234,8 +286,12 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
 
     if (resellersRes.statusCode === 200) {
       const resJson = JSON.parse(resellersRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
       const resellersList = resJson.resellers || resJson.users || []
       const resellersCol = $app.findCollectionByNameOrId('resellers')
+      syncStats.sectionsAttempted.push('revendedores')
 
       for (const r of resellersList) {
         const rUsername = String(r.username || '')
@@ -295,8 +351,13 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
           memCost = parseFloat(clean) || 0
         }
         resRec.set('membership_cost', memCost)
-        resRec.set('membership_recurrence', 'MENSAL')
-        resRec.set('membership_due_day', 10)
+        if (isMem) {
+          resRec.set('membership_recurrence', 'MENSAL')
+          resRec.set('membership_due_day', 10)
+        } else {
+          resRec.set('membership_recurrence', '')
+          resRec.set('membership_due_day', 0)
+        }
         resRec.set('contact_email', String(r.email || ''))
         resRec.set('contact_whatsapp', String(r.whatsapp || ''))
         resRec.set('notes', String(r.note || r.notes || ''))
@@ -304,7 +365,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         syncStats.resellers++
       }
     } else {
-      syncStats.errors.push('Falha ao obter revendedores: ' + resellersRes.statusCode)
+      handleSectionResponse('revendedores', resellersRes)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))
@@ -321,8 +382,12 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
 
     if (clientsRes.statusCode === 200) {
       const resJson = JSON.parse(clientsRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
       const userList = resJson.users || []
       const clientsCol = $app.findCollectionByNameOrId('clients')
+      syncStats.sectionsAttempted.push('clientes')
 
       for (const u of userList) {
         const uUsername = String(u.username || '')
@@ -393,7 +458,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         syncStats.clients++
       }
     } else {
-      syncStats.errors.push('Falha ao obter clientes: ' + clientsRes.statusCode)
+      handleSectionResponse('clientes', clientsRes)
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar clientes: ' + (err.message || String(err)))
@@ -404,25 +469,94 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
   settings.set('sync_status', syncStats.errors.length > 0 ? 'completed_with_warnings' : 'success')
   $app.save(settings)
 
+  const auditDetails =
+    `Importados: ${syncStats.clients} clientes, ${syncStats.resellers} revendedores, ` +
+    `${syncStats.plans} planos, ${syncStats.servers} servidores` +
+    (syncStats.errors.length > 0 ? ' | Erros: ' + syncStats.errors.join(' ; ') : '')
+
   try {
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const audit = new Record(auditCol)
     audit.set('author', authRecord.getString('name') || authRecord.getString('email') || 'Admin')
     audit.set('action', 'SYNC_SIGMA')
     audit.set('target', 'Sigma API')
-    audit.set(
-      'details',
-      `Importados: ${syncStats.clients} clientes, ${syncStats.resellers} revendedores, ${syncStats.plans} planos, ${syncStats.servers} servidores`,
-    )
+    audit.set('details', auditDetails)
     audit.set('result', syncStats.errors.length > 0 ? 'WARNING' : 'SUCCESS')
     $app.save(audit)
   } catch (_) {}
 
   return c.json(200, {
     success: true,
-    message: 'Sincronização concluída com sucesso!',
+    message:
+      syncStats.errors.length > 0
+        ? 'Sincronização concluída com avisos: ' + syncStats.errors.join(' ; ')
+        : 'Sincronização concluída com sucesso!',
     stats: syncStats,
     last_sync_at: nowIso,
+  })
+})
+
+// 2.9 Rota para marcar os registros de exemplo (seed de demonstração) com o prefixo [EXEMPLO]
+// — evita que dados fictícios sejam tratados como reais na produção.
+routerAdd('POST', '/backend/v1/sigma/mark-example-data', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+
+  const stats = { servers: 0, plans: 0, resellers: 0, clients: 0, invoices: 0 }
+
+  const markAll = (collectionName, fields, prefix) => {
+    let col
+    try {
+      col = $app.findCollectionByNameOrId(collectionName)
+    } catch (_) {
+      return
+    }
+    const records = $app.findRecordsByFilter(col, 'id != ""', '-created', 500, 0)
+    for (const rec of records) {
+      let touched = false
+      for (const f of fields) {
+        const original = rec.getString(f)
+        if (original && !original.startsWith(prefix)) {
+          rec.set(f, prefix + original)
+          touched = true
+        }
+      }
+      if (touched) {
+        $app.save(rec)
+        stats[collectionName]++
+      }
+    }
+  }
+
+  markAll('servers', ['name'], '[EXEMPLO] ')
+  markAll('plans', ['name'], '[EXEMPLO] ')
+  markAll('resellers', ['name', 'contact_email'], '[EXEMPLO] ')
+  markAll('clients', ['name', 'email'], '[EXEMPLO] ')
+  markAll('invoices', ['client_name'], '[EXEMPLO] ')
+
+  try {
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const audit = new Record(auditCol)
+    audit.set('author', authRecord.getString('name') || authRecord.getString('email') || 'Admin')
+    audit.set('action', 'MARK_EXAMPLE_DATA')
+    audit.set('target', 'Dados de demonstração')
+    audit.set(
+      'details',
+      `Registros de exemplo marcados: ${stats.clients} clientes, ${stats.resellers} revendedores, ${stats.plans} planos, ${stats.servers} servidores, ${stats.invoices} faturas`,
+    )
+    audit.set('result', 'SUCCESS')
+    $app.save(audit)
+  } catch (_) {}
+
+  return c.json(200, {
+    success: true,
+    message:
+      'Dados de exemplo marcados com o prefixo [EXEMPLO] — ' +
+      `${stats.clients} clientes, ${stats.resellers} revendedores, ${stats.plans} planos, ` +
+      `${stats.servers} servidores, ${stats.invoices} faturas.`,
+    stats: stats,
   })
 })
 
@@ -502,12 +636,13 @@ routerAdd('POST', '/backend/v1/billing/create-invoice', (c) => {
 
   if (mpToken) {
     try {
+      const rawPayerEmail = clientRecord
+        ? clientRecord.getString('email')
+        : resellerRecord
+          ? resellerRecord.getString('contact_email')
+          : ''
       const payerEmail =
-        (clientRecord
-          ? clientRecord.getString('email')
-          : resellerRecord
-            ? resellerRecord.getString('contact_email')
-            : '') || 'pagador@exemplo.com'
+        rawPayerEmail.includes('@') && !rawPayerEmail.includes('exemplo.com') ? rawPayerEmail : ''
       const payerName =
         (clientRecord
           ? clientRecord.getString('name')
@@ -532,11 +667,13 @@ routerAdd('POST', '/backend/v1/billing/create-invoice', (c) => {
               ? clientRecord.getString('username')
               : resellerRecord.getString('username')),
           payment_method_id: 'pix',
-          payer: {
-            email: payerEmail.includes('@') ? payerEmail : 'pagador@exemplo.com',
-            first_name: payerName.split(' ')[0] || 'Cliente',
-            last_name: payerName.split(' ').slice(1).join(' ') || 'IPTV',
-          },
+          payer: payerEmail
+            ? {
+                email: payerEmail,
+                first_name: payerName.split(' ')[0] || 'Cliente',
+                last_name: payerName.split(' ').slice(1).join(' ') || 'IPTV',
+              }
+            : undefined,
         }),
         timeout: 15,
       })

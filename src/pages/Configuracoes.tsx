@@ -1,5 +1,11 @@
 import { useState, useEffect } from 'react'
-import { getSettings, saveSettings, testSigmaConnection, triggerSigmaSync } from '@/services/sigma'
+import {
+  getSettings,
+  saveSettings,
+  testSigmaConnection,
+  triggerSigmaSync,
+  markDemoDataAsExample,
+} from '@/services/sigma'
 import type { Settings } from '@/types/iptv'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -44,6 +50,7 @@ export default function Configuracoes() {
   } | null>(null)
 
   const [syncing, setSyncing] = useState(false)
+  const [marking, setMarking] = useState(false)
   const [syncResult, setSyncResult] = useState<{
     success: boolean
     message: string
@@ -160,20 +167,43 @@ export default function Configuracoes() {
         stats: res.stats,
       })
 
-      if (res.success) {
+      if (res.success && res.stats?.errors?.length > 0) {
+        toast.warning('Sincronização concluída com avisos: ' + res.stats.errors[0])
+      } else if (res.success) {
         toast.success('Sincronização de clientes e revendas concluída!')
-        loadData()
       } else {
         toast.error('Erro na sincronização: ' + res.message)
       }
+      loadData()
     } catch (err: any) {
+      const apiMessage =
+        err?.response?.message ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Falha de comunicação'
       setSyncResult({
         success: false,
-        message: 'Erro ao executar sincronização: ' + (err?.message || 'Falha de comunicação'),
+        message: 'Erro ao executar sincronização: ' + apiMessage,
       })
-      toast.error('Não foi possível sincronizar os dados.')
+      toast.error('Não foi possível sincronizar os dados: ' + apiMessage)
     } finally {
       setSyncing(false)
+    }
+  }
+
+  async function handleMarkExampleData() {
+    setMarking(true)
+    try {
+      const res = await markDemoDataAsExample()
+      toast.success(res.message || 'Dados de exemplo marcados com o prefixo [EXEMPLO].')
+      loadData()
+    } catch (err: any) {
+      toast.error(
+        'Erro ao marcar dados de exemplo: ' +
+          (err?.response?.message || err?.message || 'Falha de comunicação'),
+      )
+    } finally {
+      setMarking(false)
     }
   }
 
@@ -494,8 +524,15 @@ export default function Configuracoes() {
                       : 'Nenhuma sincronização executada ainda.'}
                   </p>
                 </div>
-                <Badge variant="outline" className="ml-auto">
-                  {settings?.sync_status || 'Aguardando'}
+                <Badge
+                  variant={
+                    settings?.sync_status === 'completed_with_warnings' ? 'destructive' : 'outline'
+                  }
+                  className="ml-auto"
+                >
+                  {settings?.sync_status === 'completed_with_warnings'
+                    ? 'Concluído com avisos'
+                    : settings?.sync_status || 'Aguardando'}
                 </Badge>
               </div>
 
@@ -517,15 +554,30 @@ export default function Configuracoes() {
               </div>
 
               {syncResult && (
-                <Alert variant={syncResult.success ? 'default' : 'destructive'}>
-                  {syncResult.success ? (
-                    <CheckCircle2 className="size-4" aria-hidden="true" />
-                  ) : (
+                <Alert
+                  variant={
+                    !syncResult.success || (syncResult.stats?.errors?.length ?? 0) > 0
+                      ? 'destructive'
+                      : 'default'
+                  }
+                >
+                  {!syncResult.success || (syncResult.stats?.errors?.length ?? 0) > 0 ? (
                     <AlertCircle className="size-4" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
                   )}
                   <AlertTitle>{syncResult.message}</AlertTitle>
                   {syncResult.stats && (
                     <AlertDescription className="text-xs mt-2 space-y-1">
+                      {(syncResult.stats.errors?.length ?? 0) > 0 && (
+                        <div className="mb-2 space-y-1">
+                          {syncResult.stats.errors.map((e: string, i: number) => (
+                            <p key={i} className="font-medium text-destructive">
+                              • {e}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                       <p>
                         • Clientes importados/atualizados:{' '}
                         <strong>{syncResult.stats.clients}</strong>
@@ -545,7 +597,7 @@ export default function Configuracoes() {
               )}
             </CardContent>
 
-            <CardFooter className="border-t pt-4">
+            <CardFooter className="flex flex-wrap gap-2 border-t pt-4">
               <Button
                 onClick={handleManualSync}
                 disabled={syncing || !sigmaApiKey}
@@ -561,6 +613,22 @@ export default function Configuracoes() {
                     <RefreshCw className="size-4" aria-hidden="true" />
                     Sincronizar Dados do Sigma Agora
                   </>
+                )}
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={handleMarkExampleData}
+                disabled={marking}
+                className="gap-2 w-full sm:w-auto"
+              >
+                {marking ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    Marcando…
+                  </>
+                ) : (
+                  'Marcar dados de exemplo como [EXEMPLO]'
                 )}
               </Button>
             </CardFooter>

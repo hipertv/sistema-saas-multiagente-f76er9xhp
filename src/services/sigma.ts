@@ -59,3 +59,12 @@ export async function triggerSigmaSync() {
     method: 'POST',
   })
 }
+
+export async function markDemoDataAsExample() {
+  return await pb.send<{ success: boolean; message: string; stats: any }>(
+    '/backend/v1/sigma/mark-example-data',
+    {
+      method: 'POST',
+    },
+  )
+}
