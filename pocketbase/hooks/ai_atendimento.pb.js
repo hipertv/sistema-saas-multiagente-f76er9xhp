@@ -125,11 +125,17 @@ routerAdd('POST', '/backend/v1/atendimento/chat', (c) => {
   } catch (_) {}
 
   // NÚCLEO A ATUALIZA: pipeline com ferramentas reais (busca do cliente, Pix,
-  // teste, verificação de pagamento). Prompt customizado entra como extra.
+  // teste, verificação de pagamento). Prompt customizado do operador entra
+  // como extra — o núcleo (identidade A ATUALIZA) continua valendo.
   let extra = ''
-  const customPrompt = aiAtdSystemPrompt(agentSlug)
-  const isAaCorePrompt = customPrompt.indexOf('ATENDENTE OFICIAL da operação') !== -1
-  if (!isAaCorePrompt) extra = 'INSTRUÇÕES COMPLEMENTARES DO OPERADOR:\n' + customPrompt
+  try {
+    const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
+    const field = AI_ATD_PROMPT_FIELD[agentSlug] || 'vendas_system_prompt'
+    const custom = s ? String(s.getString(field) || '').trim() : ''
+    if (custom && custom.indexOf('ATENDENTE OFICIAL da operação') === -1) {
+      extra = 'INSTRUÇÕES COMPLEMENTARES DO OPERADOR:\n' + custom
+    }
+  } catch (_) {}
 
   const atd = aiAaHandleMessage({
     agentSlug: agentSlug,
