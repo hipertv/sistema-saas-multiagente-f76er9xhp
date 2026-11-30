@@ -485,6 +485,12 @@ function aiAaExecuteTool(name, args) {
 }
 
 /**
+ * ATENÇÃO (JSVM): callbacks (rotas, cron, webhook) rodam em outra pool da
+ * JSVM — declarações top-level NÃO são visíveis dentro deles. Por isso a
+ * única função exportada é esta (chamada DENTRO dos callbacks), e toda a
+ * lógica de rota/cron/webhook vive inline nos próprios callbacks, sem
+ * referenciar nada do escopo de topo.
+ *
  * Pipeline completo da A ATUALIZA para UMA mensagem (usado por atendimento,
  * áudio, SDR e webhook Evolution): prompt de sistema + ferramentas reais.
  * opts: { agentSlug, message, history?, extraSystem? }
@@ -570,21 +576,216 @@ function aiAaHandleMessage(opts) {
   }
 }
 
-// Rota de verificação manual de pagamento (painel/checkout conferirem o Pix)
+// ATENÇÃO (JSVM): a partir daqui NADA referencia declarações top-level —
+// callbacks (rotas, cron, webhook) rodam em outra pool da JSVM, onde elas
+// não existem. Toda a lógica abaixo é inline, com helpers locais.
+
+// Rota de verificação manual de pagamento (painel/checkout conferem o Pix)
 routerAdd('POST', '/backend/v1/atendimento/check-payment', (c) => {
   if (!c.auth) return c.json(401, { success: false, message: 'Não autorizado' })
   let body = {}
   try {
     body = c.requestInfo().body || {}
   } catch (_) {}
-  const result = aiAaCheckPaymentAndApplyCredits(String(body.invoice_id || '').trim())
+
+  // Helper local: consulta o pagamento no Mercado Pago e, se approved, marca
+  // a fatura como PAID, lança os créditos (credits_applied=true), grava o
+  // payment e o audit log. NUNCA lança crédito antes da confirmação.
+  function checkPaymentAndApplyCredits(invoiceId) {
+    let inv = null
+    try {
+      inv = $app.findRecordById('invoices', String(invoiceId || '').trim())
+    } catch (_) {}
+    if (!inv) return { ok: false, error: 'Fatura não encontrada.' }
+    if (inv.getBool('credits_applied')) {
+      return {
+        ok: true,
+        paid: true,
+        already_applied: true,
+        credits: inv.getFloat('credits_amount'),
+      }
+    }
+    const payId = inv.getString('mp_payment_id')
+    if (!payId) {
+      return {
+        ok: false,
+        error: 'Esta fatura ainda não tem um Pix gerado (sem mp_payment_id vinculado).',
+      }
+    }
+    let mpToken = ''
+    try {
+      const s = $app.findFirstRecordByFilter('settings', "id != ''")
+      mpToken = String(s.getString('mp_access_token') || '').trim()
+    } catch (_) {}
+    if (!mpToken) {
+      return {
+        ok: false,
+        error: 'Mercado Pago não configurado: cadastre o Access Token em Configurações.',
+      }
+    }
+
+    let status = ''
+    try {
+      const res = $http.send({
+        url: 'https://api.mercadopago.com/v1/payments/' + encodeURIComponent(payId),
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + mpToken },
+        timeout: 20,
+      })
+      if (res.statusCode !== 200) {
+        return {
+          ok: false,
+          error: 'Mercado Pago respondeu HTTP ' + res.statusCode + ' ao consultar o pagamento.',
+        }
+      }
+      const data = JSON.parse(res.raw || '{}')
+      status = String(data.status || '')
+    } catch (err) {
+      return {
+        ok: false,
+        error: 'Erro ao consultar o Mercado Pago: ' + (err.message || String(err)),
+      }
+    }
+
+    if (status !== 'approved') {
+      return {
+        ok: true,
+        paid: false,
+        mp_status: status,
+        message:
+          'Pagamento ainda ' +
+          (status || 'desconhecido') +
+          ' no Mercado Pago — créditos NÃO lançados.',
+      }
+    }
+
+    const nowIso = new Date().toISOString()
+    inv.set('status', 'PAID')
+    inv.set('paid_at', nowIso)
+    inv.set('credits_applied', true)
+    $app.save(inv)
+
+    let appliedTo = ''
+    try {
+      const resRec = $app.findRecordById('resellers', inv.getString('reseller_id'))
+      resRec.set('credits', resRec.getFloat('credits') + inv.getFloat('credits_amount'))
+      $app.save(resRec)
+      appliedTo = 'resellers:' + resRec.getString('username')
+    } catch (_) {}
+
+    try {
+      const payCol = $app.findCollectionByNameOrId('payments')
+      const pay = new Record(payCol)
+      pay.set('invoice_id', inv.id)
+      pay.set('amount', inv.getFloat('amount'))
+      pay.set('payment_method', 'PIX')
+      pay.set('gateway_id', payId)
+      pay.set('confirmed_at', nowIso)
+      pay.set('payer_name', inv.getString('reseller_username'))
+      $app.save(pay)
+    } catch (_) {}
+
+    try {
+      const audit = new Record($app.findCollectionByNameOrId('audit_logs'))
+      audit.set('author', 'IA A ATUALIZA')
+      audit.set('action', 'AI_CREDITS_APPLIED')
+      audit.set(
+        'target',
+        inv.getString('invoice_number') + ' - ' + inv.getString('reseller_username'),
+      )
+      audit.set(
+        'details',
+        'Pagamento confirmado no Mercado Pago (id ' +
+          payId +
+          '). Créditos lançados: ' +
+          inv.getFloat('credits_amount') +
+          (appliedTo ? ' (' + appliedTo + ')' : '') +
+          '.',
+      )
+      audit.set('result', 'SUCCESS')
+      $app.save(audit)
+    } catch (_) {}
+
+    return { ok: true, paid: true, credits: inv.getFloat('credits_amount'), applied_to: appliedTo }
+  }
+
+  const result = checkPaymentAndApplyCredits(String(body.invoice_id || '').trim())
   if (!result.ok) return c.json(400, { success: false, message: result.error })
   return c.json(200, { success: true, result: result })
 })
 
 // Cron: a cada 10 min confere Pix de créditos pendentes no Mercado Pago e
 // lança os créditos quando o pagamento aparece como aprovado.
-cronAdd('aatualiza-creditos', '*/10 * * * *', function () {
+cronAdd('aatualiza-creditos', '*/10 * * * *', () => {
+  function checkPaymentAndApplyCredits(invoiceId) {
+    let inv = null
+    try {
+      inv = $app.findRecordById('invoices', String(invoiceId || '').trim())
+    } catch (_) {}
+    if (!inv || inv.getBool('credits_applied')) return
+    const payId = inv.getString('mp_payment_id')
+    if (!payId) return
+    let mpToken = ''
+    try {
+      const s = $app.findFirstRecordByFilter('settings', "id != ''")
+      mpToken = String(s.getString('mp_access_token') || '').trim()
+    } catch (_) {}
+    if (!mpToken) return
+    let status = ''
+    try {
+      const res = $http.send({
+        url: 'https://api.mercadopago.com/v1/payments/' + encodeURIComponent(payId),
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + mpToken },
+        timeout: 20,
+      })
+      if (res.statusCode !== 200) return
+      status = String(JSON.parse(res.raw || '{}').status || '')
+    } catch (_) {
+      return
+    }
+    if (status !== 'approved') return
+    const nowIso = new Date().toISOString()
+    inv.set('status', 'PAID')
+    inv.set('paid_at', nowIso)
+    inv.set('credits_applied', true)
+    $app.save(inv)
+    try {
+      const resRec = $app.findRecordById('resellers', inv.getString('reseller_id'))
+      resRec.set('credits', resRec.getFloat('credits') + inv.getFloat('credits_amount'))
+      $app.save(resRec)
+    } catch (_) {}
+    try {
+      const payCol = $app.findCollectionByNameOrId('payments')
+      const pay = new Record(payCol)
+      pay.set('invoice_id', inv.id)
+      pay.set('amount', inv.getFloat('amount'))
+      pay.set('payment_method', 'PIX')
+      pay.set('gateway_id', payId)
+      pay.set('confirmed_at', nowIso)
+      pay.set('payer_name', inv.getString('reseller_username'))
+      $app.save(pay)
+    } catch (_) {}
+    try {
+      const audit = new Record($app.findCollectionByNameOrId('audit_logs'))
+      audit.set('author', 'IA A ATUALIZA')
+      audit.set('action', 'AI_CREDITS_APPLIED')
+      audit.set(
+        'target',
+        inv.getString('invoice_number') + ' - ' + inv.getString('reseller_username'),
+      )
+      audit.set(
+        'details',
+        'Pagamento confirmado no Mercado Pago (id ' +
+          payId +
+          ', conferido pelo cron). Créditos lançados: ' +
+          inv.getFloat('credits_amount') +
+          '.',
+      )
+      audit.set('result', 'SUCCESS')
+      $app.save(audit)
+    } catch (_) {}
+  }
   let pending = []
   try {
     pending = $app.findRecordsByFilter(
@@ -597,7 +798,7 @@ cronAdd('aatualiza-creditos', '*/10 * * * *', function () {
   } catch (_) {}
   for (const inv of pending) {
     try {
-      aiAaCheckPaymentAndApplyCredits(inv.id)
+      checkPaymentAndApplyCredits(inv.id)
     } catch (err) {
       console.log(
         '[aatualiza-creditos] falha na fatura ' + inv.id + ': ' + (err.message || String(err)),
@@ -614,6 +815,65 @@ routerAdd('POST', '/backend/v1/webhooks/mercadopago', (c) => {
     body = c.requestInfo().body || {}
   } catch (_) {}
 
+  function checkPaymentAndApplyCredits(invoiceId) {
+    let inv = null
+    try {
+      inv = $app.findRecordById('invoices', String(invoiceId || '').trim())
+    } catch (_) {}
+    if (!inv || inv.getBool('credits_applied')) return
+    const payId = inv.getString('mp_payment_id')
+    if (!payId) return
+    let mpToken = ''
+    try {
+      const s = $app.findFirstRecordByFilter('settings', "id != ''")
+      mpToken = String(s.getString('mp_access_token') || '').trim()
+    } catch (_) {}
+    if (!mpToken) return
+    let status = ''
+    try {
+      const res = $http.send({
+        url: 'https://api.mercadopago.com/v1/payments/' + encodeURIComponent(payId),
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + mpToken },
+        timeout: 20,
+      })
+      if (res.statusCode !== 200) return
+      status = String(JSON.parse(res.raw || '{}').status || '')
+    } catch (_) {
+      return
+    }
+    if (status !== 'approved') return
+    const nowIso = new Date().toISOString()
+    inv.set('status', 'PAID')
+    inv.set('paid_at', nowIso)
+    inv.set('credits_applied', true)
+    $app.save(inv)
+    try {
+      const resRec = $app.findRecordById('resellers', inv.getString('reseller_id'))
+      resRec.set('credits', resRec.getFloat('credits') + inv.getFloat('credits_amount'))
+      $app.save(resRec)
+    } catch (_) {}
+    try {
+      const audit = new Record($app.findCollectionByNameOrId('audit_logs'))
+      audit.set('author', 'IA A ATUALIZA')
+      audit.set('action', 'AI_CREDITS_APPLIED')
+      audit.set(
+        'target',
+        inv.getString('invoice_number') + ' - ' + inv.getString('reseller_username'),
+      )
+      audit.set(
+        'details',
+        'Pagamento confirmado no Mercado Pago via webhook (id ' +
+          payId +
+          '). Créditos lançados: ' +
+          inv.getFloat('credits_amount') +
+          '.',
+      )
+      audit.set('result', 'SUCCESS')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const paymentId =
     (body.data && body.data.id) ||
     (body.resource ? String(body.resource).split('/').pop() : '') ||
@@ -626,7 +886,7 @@ routerAdd('POST', '/backend/v1/webhooks/mercadopago', (c) => {
         'invoices',
         "mp_payment_id = '" + String(paymentId).replace(/'/g, "''") + "'",
       )
-      if (inv) aiAaCheckPaymentAndApplyCredits(inv.id)
+      if (inv) checkPaymentAndApplyCredits(inv.id)
     } catch (_) {}
   }
   // Sempre 200 para o MP não reenviar infinitamente
