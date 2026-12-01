@@ -50,7 +50,7 @@ export default function ContatosBanidos() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operação"
+        eyebrow="Operação"
         title="Contatos Banidos"
         description="Números e contatos bloqueados de comunicação, conforme a API do Sigma"
       />

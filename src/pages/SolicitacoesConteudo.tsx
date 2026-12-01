@@ -55,7 +55,7 @@ export default function SolicitacoesConteudo() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operação"
+        eyebrow="Operação"
         title="Solicitações de Conteúdo"
         description="Pedidos de conteúdo abertos pelos clientes, direto da API do Sigma"
       />

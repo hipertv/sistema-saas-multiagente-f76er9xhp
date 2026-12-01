@@ -67,6 +67,8 @@ export default function Configuracoes() {
   const [sigmaPassword, setSigmaPassword] = useState('')
   const [mpAccessToken, setMpAccessToken] = useState('')
   const [mpPublicKey, setMpPublicKey] = useState('')
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true)
+  const [autoSyncInterval, setAutoSyncInterval] = useState('15')
 
   useEffect(() => {
     document.title = 'Configurações de Integração | Gestor SaaS IPTV'
@@ -87,6 +89,8 @@ export default function Configuracoes() {
       setSigmaPassword(data.sigma_password || '')
       setMpAccessToken(data.mp_access_token || '')
       setMpPublicKey(data.mp_public_key || '')
+      setAutoSyncEnabled(data.auto_sync_enabled !== false)
+      setAutoSyncInterval(String(data.auto_sync_interval_minutes || 15))
     }
     setLoading(false)
   }
@@ -105,6 +109,8 @@ export default function Configuracoes() {
         sigma_password: sigmaPassword,
         mp_access_token: mpAccessToken,
         mp_public_key: mpPublicKey,
+        auto_sync_enabled: autoSyncEnabled,
+        auto_sync_interval_minutes: parseInt(autoSyncInterval, 10) || 15,
       })
       setSettings(updated)
       toast.success('Configurações salvas com sucesso!')

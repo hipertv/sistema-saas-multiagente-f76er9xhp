@@ -159,6 +159,8 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
 // sincronização automática reutilize EXATAMENTE o mesmo caminho da sync manual.
 // Variáveis "let settings"/"let apiUrl"/"let bearerToken"/"let headers" do corpo
 // precisam de escopo próprio — por isso sigmaSyncAll aceita tudo como parâmetro.
+// Revendedores vêm de GET /users?countServer=true (a API NÃO possui /resellers);
+// clientes ausentes e servidores/planos ausentes viram sigma_removed=true.
 
 // Global: sincroniza tudo que a API Sigma expõe (servidores/planos, revendedores,
 // clientes), marca clientes que sumiram do Sigma, grava last_sync_at/sync_status

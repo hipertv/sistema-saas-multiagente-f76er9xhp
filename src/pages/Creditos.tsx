@@ -89,7 +89,7 @@ export default function Creditos() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operação"
+        eyebrow="Operação"
         title="Histórico de Créditos"
         description="Movimentação de créditos entre a conta principal e os revendedores (API do Sigma)"
       />

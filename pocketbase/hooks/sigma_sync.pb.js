@@ -6,8 +6,9 @@
 // Por isso TODA a lógica vive inline no callback do cronAdd abaixo.
 //
 // Revendedores vêm de GET /users (a API não possui /resellers). Clientes de
-// GET /customers paginado. Clientes/revendedores ausentes no Sigma recebem
-// sigma_removed = true e status INACTIVE — o histórico é preservado.
+// GET /customers paginado. Clientes, revendedores, SERVIDORES e PLANOS ausentes
+// no Sigma recebem sigma_removed/is_active=false e status INACTIVE — o
+// histórico é preservado.
 //
 // Rate limit: 600 req/min (429 traz Retry-After). Sem sleep no JSVM: ao receber
 // 429 o ciclo encerra a seção e registra o erro; o próximo ciclo (5 min) retoma.
@@ -70,6 +71,8 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
     creditTxUpdated: 0,
     clientsRemoved: 0,
     resellersRemoved: 0,
+    serversRemoved: 0,
+    plansRemoved: 0,
     failed: 0,
     errors: [],
   }
@@ -384,6 +387,8 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
   // ---- execução ----
   const seenClients = {}
   const seenResellers = {}
+  const seenServers = {}
+  const seenPlans = {}
 
   try {
     // 1. Clientes — GET /customers (per_page máx. 100)
@@ -415,10 +420,28 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
     }
 
     // 3. Planos — GET /packages
-    fetchPages('/packages', null, upsertPlan)
+    fetchPages('/packages', null, function (item) {
+      seenPlans[String(item.id || '')] = true
+      upsertPlan(item)
+    })
 
     // 4. Servidores — GET /servers
-    fetchPages('/servers', null, upsertServer)
+    fetchPages('/servers', null, function (item) {
+      // A mesma API pode devolver servidores em /servers e pacotes em
+      // item.packages; manter os dois vistos para a marcação de remoção.
+      seenServers[String(item.name || '')] = true
+      if (item.id) seenServers[String(item.id)] = true
+      upsertServer(item)
+      const packages = item.packages || item.server_packages || []
+      for (let j = 0; j < packages.length; j++) {
+        try {
+          seenPlans[String(packages[j].id || '')] = true
+          upsertPlan(packages[j])
+        } catch (e) {
+          stats.failed++
+        }
+      }
+    })
 
     // 5. Transações de crédito — GET /credit-transactions
     fetchPages('/credit-transactions', null, upsertCreditTx)
@@ -426,6 +449,12 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
     // 6. Removidos no Sigma → INACTIVE + sigma_removed (histórico preservado)
     stats.clientsRemoved = markRemoved('clients', 'sigma_id', seenClients)
     stats.resellersRemoved = markRemoved('resellers', 'sigma_id', seenResellers)
+    // Servidores/planos: a ausência na API é a evidência de remoção — a
+    // coleção inteira existe por causa da sync (não há criação manual de
+    // servidor/plano no painel), então tudo que não veio nesta passada
+    // fica inativo e some dos selects do painel em tempo real.
+    stats.serversRemoved = markRemoved('servers', 'name', seenServers)
+    stats.plansRemoved = markRemoved('plans', 'sigma_id', seenPlans)
   } catch (e) {
     stats.errors.push('Ciclo: ' + (e.message || String(e)))
   }
@@ -462,8 +491,12 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
         stats.resellersRemoved +
         ' | Planos: ' +
         (stats.plansImported + stats.plansUpdated) +
+        ' -' +
+        (stats.plansRemoved || 0) +
         ' | Servidores: ' +
         (stats.serversImported + stats.serversUpdated) +
+        ' -' +
+        (stats.serversRemoved || 0) +
         ' | Transações de crédito: +' +
         stats.creditTxImported +
         ' ~' +
@@ -487,6 +520,10 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
       stats.resellersImported +
       '/~' +
       stats.resellersUpdated +
+      ', servidores -' +
+      (stats.serversRemoved || 0) +
+      ', planos -' +
+      (stats.plansRemoved || 0) +
       ', erros=' +
       stats.errors.length,
   )

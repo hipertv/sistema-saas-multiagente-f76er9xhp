@@ -47,7 +47,7 @@ export default function DnsRevendas() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operação"
+        eyebrow="Operação"
         title="DNS de Revendas"
         description="Domínios DNS vinculados a cada revendedor na API do Sigma"
       />

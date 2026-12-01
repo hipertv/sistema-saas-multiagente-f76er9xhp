@@ -11,6 +11,9 @@ export interface Settings {
   mp_public_key: string
   last_sync_at: string
   sync_status: string
+  sync_last_error?: string
+  auto_sync_enabled?: boolean
+  auto_sync_interval_minutes?: number
   created: string
   updated: string
 }
@@ -37,6 +40,7 @@ export interface Client {
   is_trial: boolean
   plan_price: number
   last_sync_at: string
+  sigma_removed?: boolean
   created: string
   updated: string
 }
@@ -59,6 +63,7 @@ export interface Reseller {
   contact_email: string
   contact_whatsapp: string
   notes: string
+  sigma_removed?: boolean
   created: string
   updated: string
 }
@@ -75,6 +80,7 @@ export interface Plan {
   plan_price_raw: string
   credits: number
   is_active: boolean
+  sigma_removed?: boolean
   created: string
   updated: string
 }
@@ -87,6 +93,7 @@ export interface Server {
   is_online: boolean
   online_connections: number
   notes: string
+  sigma_removed?: boolean
   created: string
   updated: string
 }

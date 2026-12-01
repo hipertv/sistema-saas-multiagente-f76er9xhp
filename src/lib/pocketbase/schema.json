@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T21:33:49.648Z",
+  "generatedAt": "2026-12-01T21:55:56.261Z",
   "collections": [
     {
       "name": "users",
@@ -217,6 +217,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "sigma_removed",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX idx_servers_sigma_id ON servers (sigma_id)"]
@@ -305,6 +311,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "sigma_removed",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

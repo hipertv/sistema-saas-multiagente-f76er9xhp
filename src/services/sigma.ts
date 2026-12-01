@@ -11,16 +11,22 @@ export interface TestConnectionPayload {
   sigma_auth_mode?: 'token' | 'credentials'
 }
 
+export interface SyncStats {
+  servers: number
+  plans: number
+  resellers: number
+  clients: number
+  clientsRemoved?: number
+  serversRemoved?: number
+  plansRemoved?: number
+  resellersRemoved?: number
+  errors: string[]
+}
+
 export interface SyncResponse {
   success: boolean
   message: string
-  stats: {
-    servers: number
-    plans: number
-    resellers: number
-    clients: number
-    errors: string[]
-  }
+  stats: SyncStats
   last_sync_at: string
 }
 
