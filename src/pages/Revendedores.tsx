@@ -1,5 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
 import { getClients, getResellers, createAuditLog } from '@/services/data'
+import {
+  createSigmaReseller,
+  deleteSigmaReseller,
+  type CreateSigmaResellerPayload,
+} from '@/services/sigmaCrud'
 import { cn } from '@/lib/utils'
 import type { Reseller } from '@/types/iptv'
 import type { Client } from '@/types/iptv'
@@ -33,7 +38,18 @@ import {
   AlertTriangle,
   CalendarClock,
   Info,
+  UserPlus,
+  Trash2,
+  ShieldAlert,
 } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
 
 // Estado resumido do revendedor: só existe de verdade quando o login está na
 // coleção `resellers` (importada do Sigma). Derivados não têm status próprio.
@@ -60,6 +76,20 @@ export default function Revendedores() {
   const [resellers, setResellers] = useState<Reseller[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
+
+  // Gestão (CRUD) na API Sigma
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createForm, setCreateForm] = useState<CreateSigmaResellerPayload>({
+    username: '',
+    password: '',
+    name: '',
+    whatsapp: '',
+    credits: 0,
+  })
+  const [savingReseller, setSavingReseller] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletingReseller, setDeletingReseller] = useState(false)
+  const [resellerToDelete, setResellerToDelete] = useState<DerivedResellerRow | null>(null)
 
   useEffect(() => {
     document.title = 'Revendedores | Gestor SaaS IPTV'
@@ -101,6 +131,48 @@ export default function Revendedores() {
     )
   }, [rows, searchTerm])
 
+  async function handleCreateReseller(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingReseller(true)
+    try {
+      const res = await createSigmaReseller(createForm)
+      if (res.success) {
+        toast.success(
+          `Revendedor ${res.reseller?.username || createForm.username} criado no Sigma! Recarregando lista…`,
+        )
+        setCreateOpen(false)
+        setCreateForm({ username: '', password: '', name: '', whatsapp: '', credits: 0 })
+        await loadData()
+      } else {
+        toast.error('Erro do Sigma: ' + (res.message || 'Falha desconhecida'))
+      }
+    } catch (err: any) {
+      toast.error('Erro de comunicação: ' + (err?.message || 'Falha ao falar com o servidor'))
+    } finally {
+      setSavingReseller(false)
+    }
+  }
+
+  async function handleDeleteReseller() {
+    if (!resellerToDelete) return
+    setDeletingReseller(true)
+    try {
+      const res = await deleteSigmaReseller(resellerToDelete.username)
+      if (res.success) {
+        toast.success(`Revendedor ${resellerToDelete.username} excluído no Sigma!`)
+        setDeleteOpen(false)
+        setResellerToDelete(null)
+        await loadData()
+      } else {
+        toast.error('Erro do Sigma: ' + (res.message || 'Falha desconhecida'))
+      }
+    } catch (err: any) {
+      toast.error('Erro de comunicação: ' + (err?.message || 'Falha ao falar com o servidor'))
+    } finally {
+      setDeletingReseller(false)
+    }
+  }
+
   // Auditoria da geração da visão — mesmo padrão do RelatorioVendas
   useEffect(() => {
     if (loading) return
@@ -131,7 +203,16 @@ export default function Revendedores() {
             Atualizar
           </Button>
         }
-      />
+      >
+        <Button
+          onClick={() => setCreateOpen(true)}
+          size="sm"
+          className="gap-2 rounded-xl bg-amber-500 font-semibold text-black shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:bg-amber-400"
+        >
+          <UserPlus className="size-4" aria-hidden="true" />
+          Novo Revendedor
+        </Button>
+      </PageHeader>
 
       {/* Aviso de origem dos dados */}
       <Card className="stagger-in border-amber-500/25 bg-amber-500/5">
@@ -239,19 +320,22 @@ export default function Revendedores() {
                   <TableHead scope="col">Próximo vencimento</TableHead>
                   <TableHead scope="col">Situação na coleção</TableHead>
                   <TableHead scope="col">Créditos / Mensalidade</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Ações
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
                       <Loader2 className="mx-auto mb-2 size-6 animate-spin" aria-hidden="true" />
                       Carregando revendedores…
                     </TableCell>
                   </TableRow>
                 ) : filteredRows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
+                    <TableCell colSpan={9} className="py-12 text-center text-muted-foreground">
                       <Network className="mx-auto mb-2 size-8 opacity-40" aria-hidden="true" />
                       <p className="font-medium text-foreground">Nenhum revendedor encontrado</p>
                       <p className="mt-1 text-xs">
@@ -324,6 +408,20 @@ export default function Revendedores() {
                           <span className="text-muted-foreground">Indisponível (404 no Sigma)</span>
                         )}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 w-8 p-0 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
+                          onClick={() => {
+                            setResellerToDelete(row)
+                            setDeleteOpen(true)
+                          }}
+                          aria-label={`Excluir revendedor ${row.username}`}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -332,6 +430,147 @@ export default function Revendedores() {
           </div>
         </CardContent>
       </Card>
+
+      {/* MODAL CRIAR REVENDEDOR (API Sigma) */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="size-5 text-amber-400" aria-hidden="true" />
+              Criar Novo Revendedor no Sigma
+            </DialogTitle>
+            <DialogDescription>
+              O revendedor será criado direto na API do painel Sigma. Se o endpoint de revendedores
+              não estiver liberado para o seu plano, o erro real da API será exibido.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateReseller} className="space-y-4 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="reseller-username">Usuário *</Label>
+                <Input
+                  id="reseller-username"
+                  required
+                  autoComplete="off"
+                  value={createForm.username}
+                  onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reseller-password">Senha *</Label>
+                <Input
+                  id="reseller-password"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reseller-name">Nome</Label>
+                <Input
+                  id="reseller-name"
+                  autoComplete="off"
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reseller-whatsapp">WhatsApp</Label>
+                <Input
+                  id="reseller-whatsapp"
+                  type="tel"
+                  autoComplete="off"
+                  placeholder="5511999999999"
+                  value={createForm.whatsapp || ''}
+                  onChange={(e) => setCreateForm({ ...createForm, whatsapp: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reseller-credits">Créditos Iniciais</Label>
+                <Input
+                  id="reseller-credits"
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={createForm.credits ?? 0}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, credits: Number(e.target.value) || 0 })
+                  }
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
+                disabled={savingReseller}
+                className="rounded-xl"
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={savingReseller} className="btn-bold rounded-xl">
+                {savingReseller ? (
+                  <>
+                    <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                    Criando…
+                  </>
+                ) : (
+                  'Criar no Sigma'
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL CONFIRMAR EXCLUSÃO DE REVENDEDOR */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="size-5 text-rose-400" aria-hidden="true" />
+              Excluir Revendedor
+            </DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja excluir{' '}
+              <strong className="font-mono">{resellerToDelete?.username}</strong>? Esta ação chama a
+              exclusão na API do painel Sigma — não dá para desfazer. Se o endpoint não existir no
+              seu plano, o erro real do Sigma será exibido.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deletingReseller}
+              className="rounded-xl"
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteReseller}
+              disabled={deletingReseller}
+              className="rounded-xl"
+            >
+              {deletingReseller ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                  Excluindo…
+                </>
+              ) : (
+                'Excluir no Sigma'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Rodapé com nota de escopo */}
       <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">

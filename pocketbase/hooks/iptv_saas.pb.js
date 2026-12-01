@@ -1108,7 +1108,9 @@ function parseSigmaApiError(res, fallbackMessage) {
     }
   } catch (_) {}
 
-  const fullMsg = apiMsg ? `HTTP ${res.statusCode} - ${apiMsg}` : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+  const fullMsg = apiMsg
+    ? `HTTP ${res.statusCode} - ${apiMsg}`
+    : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
   return { fullMsg, data: errData }
 }
 
@@ -1207,7 +1209,10 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
   try {
     const clientsCol = $app.findCollectionByNameOrId('clients')
     try {
-      localRecord = $app.findFirstRecordByFilter('clients', `username = '${username.replace(/'/g, "''")}'`)
+      localRecord = $app.findFirstRecordByFilter(
+        'clients',
+        `username = '${username.replace(/'/g, "''")}'`,
+      )
     } catch (_) {
       localRecord = new Record(clientsCol)
     }
@@ -1235,7 +1240,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
     // registro salvo na API Sigma com sucesso, erro apenas local
   }
 
-  auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, `Cliente criado com sucesso na API Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_CLIENT_CREATE',
+    username,
+    `Cliente criado com sucesso na API Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,
@@ -1262,7 +1273,10 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
   const sigmaId = String(body.sigma_id || '').trim()
   const idOrUsername = sigmaId || username
   if (!idOrUsername) {
-    return c.json(400, { success: false, message: 'Identificador (sigma_id ou username) é obrigatório.' })
+    return c.json(400, {
+      success: false,
+      message: 'Identificador (sigma_id ou username) é obrigatório.',
+    })
   }
 
   let config
@@ -1336,7 +1350,10 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
     if (body.id) {
       updatedLocal = $app.findRecordById('clients', body.id)
     } else if (username) {
-      updatedLocal = $app.findFirstRecordByFilter('clients', `username = '${username.replace(/'/g, "''")}'`)
+      updatedLocal = $app.findFirstRecordByFilter(
+        'clients',
+        `username = '${username.replace(/'/g, "''")}'`,
+      )
     }
     if (updatedLocal) {
       if (body.name !== undefined) updatedLocal.set('name', body.name)
@@ -1354,7 +1371,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, `Cliente atualizado com sucesso no Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_CLIENT_UPDATE',
+    idOrUsername,
+    `Cliente atualizado com sucesso no Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,
@@ -1381,7 +1404,10 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
   const localId = String(body.id || '').trim()
   const idOrUsername = sigmaId || username
   if (!idOrUsername) {
-    return c.json(400, { success: false, message: 'Identificador do cliente é obrigatório para exclusão.' })
+    return c.json(400, {
+      success: false,
+      message: 'Identificador do cliente é obrigatório para exclusão.',
+    })
   }
 
   let config
@@ -1443,7 +1469,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, `Cliente excluído com sucesso no Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_CLIENT_DELETE',
+    idOrUsername,
+    `Cliente excluído com sucesso no Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,
@@ -1467,7 +1499,10 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
   const username = String(body.username || '').trim()
   const password = String(body.password || '').trim()
   if (!username) {
-    return c.json(400, { success: false, message: 'O nome de usuário do revendedor é obrigatório.' })
+    return c.json(400, {
+      success: false,
+      message: 'O nome de usuário do revendedor é obrigatório.',
+    })
   }
 
   let config
@@ -1499,7 +1534,8 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
       timeout: 30,
     })
   } catch (err) {
-    const msg = 'Erro de rede ao conectar à API Sigma para criar revendedor: ' + (err.message || String(err))
+    const msg =
+      'Erro de rede ao conectar à API Sigma para criar revendedor: ' + (err.message || String(err))
     auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, msg, false)
     return c.json(500, { success: false, message: msg })
   }
@@ -1526,7 +1562,10 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
   try {
     const resellersCol = $app.findCollectionByNameOrId('resellers')
     try {
-      localRecord = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+      localRecord = $app.findFirstRecordByFilter(
+        'resellers',
+        `username = '${username.replace(/'/g, "''")}'`,
+      )
     } catch (_) {
       localRecord = new Record(resellersCol)
     }
@@ -1545,7 +1584,13 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
     $app.save(localRecord)
   } catch (_) {}
 
-  auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, `Revendedor criado com sucesso na API Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_RESELLER_CREATE',
+    username,
+    `Revendedor criado com sucesso na API Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,
@@ -1572,7 +1617,10 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
   const sigmaId = String(body.sigma_id || '').trim()
   const idOrUsername = sigmaId || username
   if (!idOrUsername) {
-    return c.json(400, { success: false, message: 'Identificador (sigma_id ou username) do revendedor é obrigatório.' })
+    return c.json(400, {
+      success: false,
+      message: 'Identificador (sigma_id ou username) do revendedor é obrigatório.',
+    })
   }
 
   let config
@@ -1637,7 +1685,10 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
     if (body.id) {
       updatedLocal = $app.findRecordById('resellers', body.id)
     } else if (username) {
-      updatedLocal = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+      updatedLocal = $app.findFirstRecordByFilter(
+        'resellers',
+        `username = '${username.replace(/'/g, "''")}'`,
+      )
     }
     if (updatedLocal) {
       if (body.name !== undefined) updatedLocal.set('name', body.name)
@@ -1650,7 +1701,13 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, `Revendedor atualizado com sucesso no Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_RESELLER_UPDATE',
+    idOrUsername,
+    `Revendedor atualizado com sucesso no Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,
@@ -1677,7 +1734,10 @@ routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
   const localId = String(body.id || '').trim()
   const idOrUsername = sigmaId || username
   if (!idOrUsername) {
-    return c.json(400, { success: false, message: 'Identificador do revendedor é obrigatório para exclusão.' })
+    return c.json(400, {
+      success: false,
+      message: 'Identificador do revendedor é obrigatório para exclusão.',
+    })
   }
 
   let config
@@ -1720,14 +1780,23 @@ routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
     if (localId) {
       rec = $app.findRecordById('resellers', localId)
     } else if (username) {
-      rec = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+      rec = $app.findFirstRecordByFilter(
+        'resellers',
+        `username = '${username.replace(/'/g, "''")}'`,
+      )
     }
     if (rec) {
       $app.delete(rec)
     }
   } catch (_) {}
 
-  auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, `Revendedor excluído com sucesso no Sigma (${endpoint})`, true)
+  auditSigmaAction(
+    authorName,
+    'SIGMA_RESELLER_DELETE',
+    idOrUsername,
+    `Revendedor excluído com sucesso no Sigma (${endpoint})`,
+    true,
+  )
 
   return c.json(200, {
     success: true,

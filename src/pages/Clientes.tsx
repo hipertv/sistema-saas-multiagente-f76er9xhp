@@ -33,7 +33,16 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { createInvoice } from '@/services/billing'
+import {
+  createSigmaClient,
+  updateSigmaClient,
+  deleteSigmaClient,
+  type CreateSigmaClientPayload,
+  type UpdateSigmaClientPayload,
+} from '@/services/sigmaCrud'
+import { getPlans } from '@/services/data'
 import { toast } from 'sonner'
+import type { Plan } from '@/types/iptv'
 import {
   Search,
   Filter,
@@ -51,7 +60,36 @@ import {
   XCircle,
   ShieldCheck,
   Send,
+  Pencil,
+  Trash2,
+  UserPlus,
 } from 'lucide-react'
+
+interface ClientFormState {
+  username: string
+  password: string
+  name: string
+  email: string
+  whatsapp: string
+  notes: string
+  plan_id: string
+  server_id: string
+  connections: string
+  is_trial: boolean
+}
+
+const EMPTY_CLIENT_FORM: ClientFormState = {
+  username: '',
+  password: '',
+  name: '',
+  email: '',
+  whatsapp: '',
+  notes: '',
+  plan_id: '',
+  server_id: '',
+  connections: '1',
+  is_trial: false,
+}
 
 export default function Clientes() {
   const [clients, setClients] = useState<Client[]>([])
@@ -77,14 +115,32 @@ export default function Clientes() {
   const [invoiceDueDate, setInvoiceDueDate] = useState('')
   const [issuingInvoice, setIssuingInvoice] = useState(false)
 
+  // Gestão (CRUD) na API Sigma
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingClient, setEditingClient] = useState<Client | null>(null)
+  const [form, setForm] = useState<ClientFormState>(EMPTY_CLIENT_FORM)
+  const [savingClient, setSavingClient] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletingClient, setDeletingClient] = useState(false)
+
   useEffect(() => {
     document.title = 'Clientes Importados | Gestor SaaS IPTV'
     loadClients()
+    loadPlans()
 
     const onSync = () => loadClients()
     window.addEventListener('iptv:sync_completed', onSync)
     return () => window.removeEventListener('iptv:sync_completed', onSync)
   }, [])
+
+  async function loadPlans() {
+    try {
+      setPlans(await getPlans())
+    } catch {
+      // Sem planos, o seletor do formulário fica vazio — cadastro segue possível via texto livre
+    }
+  }
 
   async function loadClients() {
     setLoading(true)
@@ -172,6 +228,115 @@ export default function Clientes() {
     }
   }
 
+  // ---------- Gestão (CRUD) na API Sigma ----------
+  function openCreateForm() {
+    setEditingClient(null)
+    setForm({ ...EMPTY_CLIENT_FORM })
+    setFormOpen(true)
+  }
+
+  function openEditForm(c: Client) {
+    setEditingClient(c)
+    setForm({
+      username: c.username || '',
+      password: '',
+      name: c.name || '',
+      email: c.email || '',
+      whatsapp: c.whatsapp || '',
+      notes: c.notes || '',
+      plan_id: c.plan_id || '',
+      server_id: c.server_id || '',
+      connections: c.connections ? String(c.connections) : '1',
+      is_trial: c.is_trial || false,
+    })
+    setFormOpen(true)
+  }
+
+  function openDeleteDialog(c: Client) {
+    setEditingClient(c)
+    setDeleteOpen(true)
+  }
+
+  function closeForm() {
+    setFormOpen(false)
+    setSavingClient(false)
+  }
+
+  async function handleSaveClient(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingClient(true)
+    try {
+      if (editingClient) {
+        const payload: UpdateSigmaClientPayload = {
+          id: editingClient.id,
+          username: form.username,
+          name: form.name,
+          password: form.password || undefined,
+          email: form.email,
+          whatsapp: form.whatsapp,
+          notes: form.notes,
+          plan_id: form.plan_id || undefined,
+          server_id: form.server_id || undefined,
+          connections: form.connections ? Number(form.connections) : undefined,
+          is_trial: form.is_trial,
+        }
+        const res = await updateSigmaClient(payload)
+        if (res.success) {
+          toast.success(`Cliente ${res.client?.username || form.username} atualizado no Sigma!`)
+          setFormOpen(false)
+          await loadClients()
+        } else {
+          toast.error('Erro do Sigma: ' + (res.message || 'Falha desconhecida'))
+        }
+      } else {
+        const payload: CreateSigmaClientPayload = {
+          username: form.username,
+          password: form.password,
+          name: form.name,
+          email: form.email,
+          whatsapp: form.whatsapp,
+          notes: form.notes,
+          plan_id: form.plan_id || undefined,
+          server_id: form.server_id || undefined,
+          connections: form.connections ? Number(form.connections) : undefined,
+          is_trial: form.is_trial,
+        }
+        const res = await createSigmaClient(payload)
+        if (res.success) {
+          toast.success(`Cliente ${res.client?.username || form.username} criado no Sigma!`)
+          setFormOpen(false)
+          await loadClients()
+        } else {
+          toast.error('Erro do Sigma: ' + (res.message || 'Falha desconhecida'))
+        }
+      }
+    } catch (err: any) {
+      toast.error('Erro de comunicação: ' + (err?.message || 'Falha ao falar com o servidor'))
+    } finally {
+      setSavingClient(false)
+    }
+  }
+
+  async function handleDeleteClient() {
+    if (!editingClient) return
+    setDeletingClient(true)
+    try {
+      const res = await deleteSigmaClient(editingClient.id)
+      if (res.success) {
+        toast.success(`Cliente ${editingClient.username} excluído no Sigma!`)
+        setDeleteOpen(false)
+        setEditingClient(null)
+        await loadClients()
+      } else {
+        toast.error('Erro do Sigma: ' + (res.message || 'Falha desconhecida'))
+      }
+    } catch (err: any) {
+      toast.error('Erro de comunicação: ' + (err?.message || 'Falha ao falar com o servidor'))
+    } finally {
+      setDeletingClient(false)
+    }
+  }
+
   function getStatusBadge(status: string, isTrial: boolean) {
     if (isTrial || status === 'TRIAL') {
       return (
@@ -212,15 +377,25 @@ export default function Clientes() {
             autorizados.
           </p>
         </div>
-        <Button
-          onClick={loadClients}
-          variant="outline"
-          size="sm"
-          className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
-        >
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Atualizar Lista
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={loadClients}
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-xl font-semibold transition-all hover:border-orange-500/50 hover:text-orange-300"
+          >
+            <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Atualizar Lista
+          </Button>
+          <Button
+            onClick={openCreateForm}
+            size="sm"
+            className="gap-2 rounded-xl bg-amber-500 font-semibold text-black shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:bg-amber-400"
+          >
+            <UserPlus className="size-4" aria-hidden="true" />
+            Novo Cliente
+          </Button>
+        </div>
       </div>
 
       {/* Barra de Filtros e Busca */}
@@ -238,6 +413,7 @@ export default function Clientes() {
               <Input
                 id="search-input"
                 placeholder="Filtrar clientes…"
+>>>>>>>
                 className="pl-9 text-sm"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -392,6 +568,24 @@ export default function Clientes() {
                           >
                             <FileText className="size-3.5" aria-hidden="true" />
                             Cobrar
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => openEditForm(client)}
+                            aria-label={`Editar ${client.username}`}
+                          >
+                            <Pencil className="size-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-300"
+                            onClick={() => openDeleteDialog(client)}
+                            aria-label={`Excluir ${client.username}`}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
                           </Button>
                         </div>
                       </TableCell>
@@ -559,6 +753,208 @@ export default function Clientes() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL CRIAR / EDITAR CLIENTE (API Sigma) */}
+      <Dialog open={formOpen} onOpenChange={(open) => (open ? setFormOpen(true) : closeForm())}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {editingClient ? (
+                <>
+                  <Pencil className="size-5 text-amber-400" aria-hidden="true" />
+                  Editar Cliente: {editingClient.username}
+                </>
+              ) : (
+                <>
+                  <UserPlus className="size-5 text-amber-400" aria-hidden="true" />
+                  Criar Novo Cliente no Sigma
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {editingClient
+                ? 'As alterações são aplicadas direto na API do painel Sigma e depois espelhadas localmente.'
+                : 'O cliente será criado na API do painel Sigma e em seguida espelhado na base local.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveClient} className="space-y-4 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="client-username">Usuário *</Label>
+                <Input
+                  id="client-username"
+                  required
+                  autoComplete="off"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-password">
+                  {editingClient ? 'Nova Senha (opcional)' : 'Senha *'}
+                </Label>
+                <Input
+                  id="client-password"
+                  type="password"
+                  required={!editingClient}
+                  autoComplete={editingClient ? 'new-password' : 'new-password'}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-name">Nome</Label>
+                <Input
+                  id="client-name"
+                  autoComplete="off"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-whatsapp">WhatsApp</Label>
+                <Input
+                  id="client-whatsapp"
+                  type="tel"
+                  autoComplete="off"
+                  placeholder="5511999999999"
+                  value={form.whatsapp}
+                  onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-email">E-mail</Label>
+                <Input
+                  id="client-email"
+                  type="email"
+                  autoComplete="off"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-connections">Conexões Simultâneas</Label>
+                <Input
+                  id="client-connections"
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={form.connections}
+                  onChange={(e) => setForm({ ...form, connections: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="client-plan">Plano</Label>
+                <Select
+                  value={form.plan_id || 'NONE'}
+                  onValueChange={(v) => setForm({ ...form, plan_id: v === 'NONE' ? '' : v })}
+                >
+                  <SelectTrigger id="client-plan">
+                    <SelectValue placeholder="Sem plano" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Sem plano</SelectItem>
+                    {plans.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="client-notes">Observações</Label>
+                <Input
+                  id="client-notes"
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="client-trial"
+                className="size-4 accent-amber-500"
+                checked={form.is_trial}
+                onChange={(e) => setForm({ ...form, is_trial: e.target.checked })}
+              />
+              <Label htmlFor="client-trial" className="cursor-pointer text-xs">
+                Criar como teste (trial)
+              </Label>
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={closeForm}
+                disabled={savingClient}
+                className="rounded-xl"
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={savingClient} className="btn-bold rounded-xl">
+                {savingClient ? (
+                  <>
+                    <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                    Salvando…
+                  </>
+                ) : editingClient ? (
+                  'Salvar Alterações'
+                ) : (
+                  'Criar no Sigma'
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL CONFIRMAR EXCLUSÃO */}
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="size-5 text-rose-400" aria-hidden="true" />
+              Excluir Cliente
+            </DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja excluir{' '}
+              <strong className="font-mono">{editingClient?.username}</strong>? Esta ação chama a
+              exclusão na API do painel Sigma e remove o registro local — não dá para desfazer.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="pt-2">
+            <Button
+              variant="outline"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deletingClient}
+              className="rounded-xl"
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteClient}
+              disabled={deletingClient}
+              className="rounded-xl"
+            >
+              {deletingClient ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                  Excluindo…
+                </>
+              ) : (
+                'Excluir no Sigma'
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
