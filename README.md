@@ -2,7 +2,7 @@
 
 Sistema SaaS completo de gestão IPTV conectado ao painel **Sigma**, com CRM, SDR inteligente, atendimento multiagentes (atendente virtual **A ATUALIZA**), motores Multi-LLM, atendimento por áudio, checkout transparente do Mercado Pago e automações pela Evolution API (WhatsApp).
 
-> 📦 O projeto está na versão **v0.0.28** — veja o [Histórico de versões](#-histórico-de-versões).
+> 📦 O projeto está na versão **v0.0.32** — veja o [Histórico de versões](#-histórico-de-versões).
 
 ---
 
@@ -153,7 +153,7 @@ O script autentica no `/api/collections/users/auth-with-password` antes dos POST
 
 ## 📜 Histórico de versões
 
-O projeto está na **v0.0.28**. Principais entregas até aqui:
+O projeto está na **v0.0.32**. Principais entregas até aqui:
 
 | Versão (aprox.) | Entrega |
 |---|---|
@@ -163,6 +163,7 @@ O projeto está na **v0.0.28**. Principais entregas até aqui:
 | v0.0.15 – v0.0.20 | Integração real com a API Sigma (importação e sincronização), Relatório de Vendas por Revendedor com comparação de períodos |
 | v0.0.21 – v0.0.24 | Revendedores derivados dos clientes (contorno do 404 do `/resellers`), seeds e marcação de dados de exemplo |
 | v0.0.25 – v0.0.28 | Núcleo da atendente **A ATUALIZA** ligado às rotas de SDR/atendimento/áudio, venda de créditos com confirmação no Mercado Pago, webhook da Evolution API reconectado e smoke test das rotas |
+| v0.0.29 – v0.0.32 | README para o repositório GitHub, gestão CRUD de clientes e revendedores via API Sigma (6 rotas backend com fallback de compatibilidade, espelhamento local e auditoria) e reparo do build (marcador de conflito no Clientes) |
 
 ---
 
