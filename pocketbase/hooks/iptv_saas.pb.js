@@ -1033,3 +1033,704 @@ routerAdd('POST', '/backend/v1/billing/confirm-and-renew', (c) => {
     invoice: invoice,
   })
 })
+
+// ============================================================================
+// 5. GESTÃO COMPLETA VIA API SIGMA: CLIENTES E REVENDEDORES (CRUD)
+// ============================================================================
+
+function getSigmaClientConfig() {
+  let settings = null
+  try {
+    settings = $app.findFirstRecordByFilter('settings', "id != ''")
+  } catch (_) {}
+
+  if (!settings) {
+    throw new Error('Configurações não encontradas no sistema.')
+  }
+
+  const apiKey = settings.getString('sigma_api_key')
+  if (!apiKey) {
+    throw new Error('API Key do Sigma não configurada em Configurações.')
+  }
+
+  let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+  apiUrl = apiUrl.replace(/\/+$/, '')
+
+  const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+  let bearerToken = settings.getString('sigma_panel_token')
+  if (!bearerToken && !/^pnl_/.test(apiKey)) {
+    bearerToken = apiKey
+  }
+
+  const headers = { 'Content-Type': 'application/json' }
+  if (isSigmabBase) {
+    if (!bearerToken) {
+      throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+    }
+    headers.Authorization = 'Bearer ' + bearerToken
+  } else {
+    headers['x-api-key'] = apiKey
+    const mode = settings.getString('sigma_auth_mode') || 'token'
+    if (mode === 'credentials') {
+      const dom = settings.getString('sigma_domain')
+      const usr = settings.getString('sigma_master_user')
+      const pwd = settings.getString('sigma_password')
+      if (dom) headers['x-painel-dominio'] = dom
+      if (usr) headers['x-painel-login'] = usr
+      if (pwd) headers['x-painel-senha'] = pwd
+    } else if (bearerToken) {
+      headers['x-painel-token'] = bearerToken
+    }
+  }
+
+  const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+  return { settings, apiUrl, headers, isSigmabBase, masterUser }
+}
+
+function parseSigmaApiError(res, fallbackMessage) {
+  let errData = {}
+  let apiMsg = ''
+  try {
+    errData = JSON.parse(res.raw) || {}
+    apiMsg = errData.message || errData.error || errData.msg || ''
+    if (!apiMsg && errData.errors) {
+      if (typeof errData.errors === 'object') {
+        const parts = []
+        for (const k in errData.errors) {
+          const v = errData.errors[k]
+          parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+        }
+        apiMsg = parts.join(' | ')
+      } else {
+        apiMsg = String(errData.errors)
+      }
+    }
+  } catch (_) {}
+
+  const fullMsg = apiMsg ? `HTTP ${res.statusCode} - ${apiMsg}` : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+  return { fullMsg, data: errData }
+}
+
+function auditSigmaAction(author, action, target, details, result) {
+  try {
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const audit = new Record(auditCol)
+    audit.set('author', author || 'Admin')
+    audit.set('action', action)
+    audit.set('target', target)
+    audit.set('details', details)
+    audit.set('result', result ? 'SUCCESS' : 'FAILED')
+    $app.save(audit)
+  } catch (_) {}
+}
+
+// 5.1 Criar Cliente na API Sigma + sincronizar local
+routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const password = String(body.password || '').trim()
+  if (!username) {
+    return c.json(400, { success: false, message: 'O nome de usuário (username) é obrigatório.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = config.isSigmabBase ? '/customers' : '/users'
+  const payload = {
+    username: username,
+    password: password || Math.random().toString(36).slice(-8),
+    name: body.name || username,
+    email: body.email || '',
+    whatsapp: body.whatsapp || '',
+    notes: body.notes || '',
+    package_id: body.package_id || body.plan_id || '',
+    server_id: body.server_id || '',
+    connections: parseInt(body.connections || '1', 10) || 1,
+    is_trial: Boolean(body.is_trial),
+  }
+  if (config.isSigmabBase) {
+    payload.packageId = payload.package_id
+    payload.serverId = payload.server_id
+    payload.isTrial = payload.is_trial
+  }
+
+  let res
+  try {
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'POST',
+      headers: config.headers,
+      data: JSON.stringify(payload),
+      timeout: 30,
+    })
+  } catch (err) {
+    const msg = 'Erro de rede ao conectar à API Sigma: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'Falha ao criar cliente no Sigma')
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  let resData = {}
+  try {
+    resData = JSON.parse(res.raw) || {}
+  } catch (_) {}
+  const createdObj = resData.data || resData.customer || resData.user || resData
+
+  // Refletir no banco local
+  let localRecord
+  try {
+    const clientsCol = $app.findCollectionByNameOrId('clients')
+    try {
+      localRecord = $app.findFirstRecordByFilter('clients', `username = '${username.replace(/'/g, "''")}'`)
+    } catch (_) {
+      localRecord = new Record(clientsCol)
+    }
+
+    localRecord.set('sigma_id', String(createdObj.id || createdObj.sigma_id || ''))
+    localRecord.set('username', username)
+    localRecord.set('password', payload.password)
+    localRecord.set('name', payload.name)
+    localRecord.set('email', payload.email)
+    localRecord.set('whatsapp', payload.whatsapp)
+    localRecord.set('notes', payload.notes)
+    localRecord.set('plan_id', String(payload.package_id || ''))
+    localRecord.set('plan_name', String(body.plan_name || 'Plano Padrão'))
+    localRecord.set('server_id', String(payload.server_id || ''))
+    localRecord.set('server_name', String(body.server_name || 'Servidor'))
+    localRecord.set('reseller_username', config.masterUser || 'Conta Principal')
+    localRecord.set('is_direct', true)
+    localRecord.set('status', payload.is_trial ? 'TRIAL' : 'ACTIVE')
+    localRecord.set('is_trial', payload.is_trial)
+    localRecord.set('connections', payload.connections)
+    localRecord.set('plan_price', parseFloat(body.plan_price) || 25)
+    localRecord.set('last_sync_at', new Date().toISOString())
+    $app.save(localRecord)
+  } catch (saveErr) {
+    // registro salvo na API Sigma com sucesso, erro apenas local
+  }
+
+  auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, `Cliente criado com sucesso na API Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Cliente ${username} criado com sucesso no Sigma!`,
+    client: localRecord,
+    sigma_response: resData,
+  })
+})
+
+// 5.2 Editar Cliente na API Sigma + sincronizar local
+routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const sigmaId = String(body.sigma_id || '').trim()
+  const idOrUsername = sigmaId || username
+  if (!idOrUsername) {
+    return c.json(400, { success: false, message: 'Identificador (sigma_id ou username) é obrigatório.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = config.isSigmabBase
+    ? `/customers/${encodeURIComponent(idOrUsername)}`
+    : `/users/${encodeURIComponent(idOrUsername)}`
+
+  const payload = {}
+  if (body.name !== undefined) payload.name = body.name
+  if (body.password) payload.password = body.password
+  if (body.email !== undefined) payload.email = body.email
+  if (body.whatsapp !== undefined) payload.whatsapp = body.whatsapp
+  if (body.notes !== undefined) payload.notes = body.notes
+  if (body.package_id || body.plan_id) {
+    payload.package_id = body.package_id || body.plan_id
+    if (config.isSigmabBase) payload.packageId = payload.package_id
+  }
+  if (body.server_id) {
+    payload.server_id = body.server_id
+    if (config.isSigmabBase) payload.serverId = payload.server_id
+  }
+  if (body.connections !== undefined) payload.connections = parseInt(body.connections, 10) || 1
+  if (body.status !== undefined) payload.status = body.status
+
+  let res
+  try {
+    // Tentamos PUT primeiro
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'PUT',
+      headers: config.headers,
+      data: JSON.stringify(payload),
+      timeout: 30,
+    })
+    // Se a API não aceitar PUT (ex: 405 Method Not Allowed), tentar POST
+    if (res.statusCode === 405) {
+      res = $http.send({
+        url: config.apiUrl + endpoint,
+        method: 'POST',
+        headers: config.headers,
+        data: JSON.stringify(payload),
+        timeout: 30,
+      })
+    }
+  } catch (err) {
+    const msg = 'Erro de rede ao editar cliente no Sigma: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'Falha ao atualizar cliente no Sigma')
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  // Atualizar registro local
+  let updatedLocal = null
+  try {
+    if (body.id) {
+      updatedLocal = $app.findRecordById('clients', body.id)
+    } else if (username) {
+      updatedLocal = $app.findFirstRecordByFilter('clients', `username = '${username.replace(/'/g, "''")}'`)
+    }
+    if (updatedLocal) {
+      if (body.name !== undefined) updatedLocal.set('name', body.name)
+      if (body.password) updatedLocal.set('password', body.password)
+      if (body.email !== undefined) updatedLocal.set('email', body.email)
+      if (body.whatsapp !== undefined) updatedLocal.set('whatsapp', body.whatsapp)
+      if (body.notes !== undefined) updatedLocal.set('notes', body.notes)
+      if (body.plan_id) updatedLocal.set('plan_id', body.plan_id)
+      if (body.plan_name) updatedLocal.set('plan_name', body.plan_name)
+      if (body.server_id) updatedLocal.set('server_id', body.server_id)
+      if (body.server_name) updatedLocal.set('server_name', body.server_name)
+      if (body.status) updatedLocal.set('status', body.status)
+      if (body.connections) updatedLocal.set('connections', parseInt(body.connections, 10))
+      $app.save(updatedLocal)
+    }
+  } catch (_) {}
+
+  auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, `Cliente atualizado com sucesso no Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Cliente ${username || idOrUsername} atualizado com sucesso no Sigma!`,
+    client: updatedLocal,
+  })
+})
+
+// 5.3 Excluir Cliente na API Sigma + remover local
+routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const sigmaId = String(body.sigma_id || '').trim()
+  const localId = String(body.id || '').trim()
+  const idOrUsername = sigmaId || username
+  if (!idOrUsername) {
+    return c.json(400, { success: false, message: 'Identificador do cliente é obrigatório para exclusão.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = config.isSigmabBase
+    ? `/customers/${encodeURIComponent(idOrUsername)}`
+    : `/users/${encodeURIComponent(idOrUsername)}`
+
+  let res
+  try {
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'DELETE',
+      headers: config.headers,
+      timeout: 30,
+    })
+    // Se DELETE retornar 405 Method Not Allowed na base SIGMAN, tentar POST em /user-delete
+    if (res.statusCode === 405 && !config.isSigmabBase) {
+      res = $http.send({
+        url: config.apiUrl + '/user-delete',
+        method: 'POST',
+        headers: config.headers,
+        data: JSON.stringify({ id: idOrUsername, username: username }),
+        timeout: 30,
+      })
+    }
+  } catch (err) {
+    const msg = 'Erro de rede ao excluir cliente no Sigma: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'Falha ao excluir cliente no Sigma')
+    auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  // Deletar ou inativar no banco local
+  try {
+    let rec = null
+    if (localId) {
+      rec = $app.findRecordById('clients', localId)
+    } else if (username) {
+      rec = $app.findFirstRecordByFilter('clients', `username = '${username.replace(/'/g, "''")}'`)
+    }
+    if (rec) {
+      $app.delete(rec)
+    }
+  } catch (_) {}
+
+  auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, `Cliente excluído com sucesso no Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Cliente ${username || idOrUsername} excluído com sucesso do Sigma e da base local!`,
+  })
+})
+
+// 5.4 Criar Revendedor na API Sigma + sincronizar local
+routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const password = String(body.password || '').trim()
+  if (!username) {
+    return c.json(400, { success: false, message: 'O nome de usuário do revendedor é obrigatório.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = '/resellers'
+  const payload = {
+    username: username,
+    password: password || Math.random().toString(36).slice(-8),
+    name: body.name || username,
+    email: body.email || body.contact_email || '',
+    whatsapp: body.whatsapp || body.contact_whatsapp || '',
+    notes: body.notes || '',
+    credits: parseInt(body.credits || '0', 10) || 0,
+    role: body.role || 'reseller',
+  }
+
+  let res
+  try {
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'POST',
+      headers: config.headers,
+      data: JSON.stringify(payload),
+      timeout: 30,
+    })
+  } catch (err) {
+    const msg = 'Erro de rede ao conectar à API Sigma para criar revendedor: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a criação do revendedor.')
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  let resData = {}
+  try {
+    resData = JSON.parse(res.raw) || {}
+  } catch (_) {}
+  const createdObj = resData.data || resData.reseller || resData
+
+  // Refletir no banco local
+  let localRecord
+  try {
+    const resellersCol = $app.findCollectionByNameOrId('resellers')
+    try {
+      localRecord = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+    } catch (_) {
+      localRecord = new Record(resellersCol)
+    }
+
+    localRecord.set('sigma_id', String(createdObj.id || ''))
+    localRecord.set('username', username)
+    localRecord.set('name', payload.name)
+    localRecord.set('parent_username', config.masterUser || 'Conta Principal')
+    localRecord.set('role', payload.role)
+    localRecord.set('status', 'ACTIVE')
+    localRecord.set('credits', payload.credits)
+    localRecord.set('is_direct', true)
+    localRecord.set('contact_email', payload.email)
+    localRecord.set('contact_whatsapp', payload.whatsapp)
+    localRecord.set('notes', payload.notes)
+    $app.save(localRecord)
+  } catch (_) {}
+
+  auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, `Revendedor criado com sucesso na API Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Revendedor ${username} criado com sucesso no Sigma!`,
+    reseller: localRecord,
+    sigma_response: resData,
+  })
+})
+
+// 5.5 Editar Revendedor na API Sigma + sincronizar local
+routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const sigmaId = String(body.sigma_id || '').trim()
+  const idOrUsername = sigmaId || username
+  if (!idOrUsername) {
+    return c.json(400, { success: false, message: 'Identificador (sigma_id ou username) do revendedor é obrigatório.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = `/resellers/${encodeURIComponent(idOrUsername)}`
+  const payload = {}
+  if (body.name !== undefined) payload.name = body.name
+  if (body.password) payload.password = body.password
+  if (body.email !== undefined || body.contact_email !== undefined) {
+    payload.email = body.email !== undefined ? body.email : body.contact_email
+  }
+  if (body.whatsapp !== undefined || body.contact_whatsapp !== undefined) {
+    payload.whatsapp = body.whatsapp !== undefined ? body.whatsapp : body.contact_whatsapp
+  }
+  if (body.credits !== undefined) payload.credits = parseInt(body.credits, 10) || 0
+  if (body.notes !== undefined) payload.notes = body.notes
+  if (body.status !== undefined) payload.status = body.status
+
+  let res
+  try {
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'PUT',
+      headers: config.headers,
+      data: JSON.stringify(payload),
+      timeout: 30,
+    })
+    if (res.statusCode === 405) {
+      res = $http.send({
+        url: config.apiUrl + endpoint,
+        method: 'POST',
+        headers: config.headers,
+        data: JSON.stringify(payload),
+        timeout: 30,
+      })
+    }
+  } catch (err) {
+    const msg = 'Erro de rede ao editar revendedor no Sigma: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a atualização do revendedor.')
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  // Atualizar registro local
+  let updatedLocal = null
+  try {
+    if (body.id) {
+      updatedLocal = $app.findRecordById('resellers', body.id)
+    } else if (username) {
+      updatedLocal = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+    }
+    if (updatedLocal) {
+      if (body.name !== undefined) updatedLocal.set('name', body.name)
+      if (payload.email !== undefined) updatedLocal.set('contact_email', payload.email)
+      if (payload.whatsapp !== undefined) updatedLocal.set('contact_whatsapp', payload.whatsapp)
+      if (body.notes !== undefined) updatedLocal.set('notes', body.notes)
+      if (body.credits !== undefined) updatedLocal.set('credits', parseInt(body.credits, 10) || 0)
+      if (body.status !== undefined) updatedLocal.set('status', body.status)
+      $app.save(updatedLocal)
+    }
+  } catch (_) {}
+
+  auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, `Revendedor atualizado com sucesso no Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Revendedor ${username || idOrUsername} atualizado com sucesso no Sigma!`,
+    reseller: updatedLocal,
+  })
+})
+
+// 5.6 Excluir Revendedor na API Sigma + remover local
+routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) {
+    return c.json(401, { success: false, message: 'Não autorizado' })
+  }
+  const authorName = authRecord.getString('name') || authRecord.getString('email') || 'Admin'
+
+  let body = {}
+  try {
+    body = c.requestInfo().body || {}
+  } catch (_) {}
+
+  const username = String(body.username || '').trim()
+  const sigmaId = String(body.sigma_id || '').trim()
+  const localId = String(body.id || '').trim()
+  const idOrUsername = sigmaId || username
+  if (!idOrUsername) {
+    return c.json(400, { success: false, message: 'Identificador do revendedor é obrigatório para exclusão.' })
+  }
+
+  let config
+  try {
+    config = getSigmaClientConfig()
+  } catch (err) {
+    return c.json(400, { success: false, message: err.message })
+  }
+
+  const endpoint = `/resellers/${encodeURIComponent(idOrUsername)}`
+
+  let res
+  try {
+    res = $http.send({
+      url: config.apiUrl + endpoint,
+      method: 'DELETE',
+      headers: config.headers,
+      timeout: 30,
+    })
+  } catch (err) {
+    const msg = 'Erro de rede ao excluir revendedor no Sigma: ' + (err.message || String(err))
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, msg, false)
+    return c.json(500, { success: false, message: msg })
+  }
+
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a exclusão do revendedor.')
+    auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, errInfo.fullMsg, false)
+    return c.json(res.statusCode, {
+      success: false,
+      statusCode: res.statusCode,
+      message: errInfo.fullMsg,
+      data: errInfo.data,
+    })
+  }
+
+  // Deletar do banco local se existir
+  try {
+    let rec = null
+    if (localId) {
+      rec = $app.findRecordById('resellers', localId)
+    } else if (username) {
+      rec = $app.findFirstRecordByFilter('resellers', `username = '${username.replace(/'/g, "''")}'`)
+    }
+    if (rec) {
+      $app.delete(rec)
+    }
+  } catch (_) {}
+
+  auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, `Revendedor excluído com sucesso no Sigma (${endpoint})`, true)
+
+  return c.json(200, {
+    success: true,
+    message: `Revendedor ${username || idOrUsername} excluído com sucesso do Sigma e da base local!`,
+  })
+})
