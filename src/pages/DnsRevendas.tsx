@@ -8,6 +8,9 @@ import { useToast } from '@/hooks/use-toast'
 import { Loader2, SearchX, Globe } from 'lucide-react'
 import { listRevendaDns, SigmaProxyError, type SigmaDns } from '@/services/sigmaProxy'
 
+const fmtDate = (ts?: string) =>
+  ts ? new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+
 export default function DnsRevendas() {
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)

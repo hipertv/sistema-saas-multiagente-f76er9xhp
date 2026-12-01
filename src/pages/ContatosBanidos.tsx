@@ -8,6 +8,9 @@ import { useToast } from '@/hooks/use-toast'
 import { Loader2, SearchX, ShieldBan } from 'lucide-react'
 import { listBannedContacts, SigmaProxyError, type SigmaBannedContact } from '@/services/sigmaProxy'
 
+const fmtDate = (ts?: string) =>
+  ts ? new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+
 export default function ContatosBanidos() {
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)

@@ -309,119 +309,129 @@ function sigmaSyncAll(syncSettings, apiKey, apiUrl, headers, masterUser, isSigma
     syncStats.errors.push('Erro ao importar servidores: ' + (err.message || String(err)))
   }
 
-  // 2.2 Importar Revendas (GET /resellers?todos=true ou /resellers paginado)
+  // 2.2 Importar Revendedores — GET /users (a API NÃO possui /resellers;
+  // a Reseller API de painéis sigmab.pro lista revendedores por /users,
+  // o mesmo caminho que a sincronização automática já usa).
   const directResellerUsernames = new Set()
   if (masterUser) {
     directResellerUsernames.add(masterUser)
   }
 
   try {
-    const resellersRes = fetchAllPaged(isSigmabBase ? '/resellers' : '/resellers?todos=true')
-    if (resellersRes.res.statusCode === 200) {
-      syncStats.sectionsAttempted.push('revendedores')
-      syncStats.sectionsSucceeded++
-      const resJson =
-        resellersRes.list !== null
-          ? { data: { data: resellersRes.list } }
-          : JSON.parse(resellersRes.raw)
-      if (resJson.success === false) {
-        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+    syncStats.sectionsAttempted.push('revendedores')
+    const upsertResellerReal = (r) => {
+      const rUsername = String(r.username || '')
+      if (!rUsername) return
+      const rParent = String(r.parent_username || r.parentUserId || r.parent || '')
+        .trim()
+        .toLowerCase()
+      const isDirect =
+        !rParent || (masterUser && rParent === masterUser) || String(r.onlyThisReseller) === 'true'
+
+      if (isDirect) {
+        directResellerUsernames.add(rUsername.toLowerCase())
       }
-      const resellersList = extractList(resJson, ['resellers', 'users'])
-      const resellersCol = $app.findCollectionByNameOrId('resellers')
 
-      for (const r of resellersList) {
-        const rUsername = String(r.username || '')
-        const rParent = String(r.parent_username || r.parentUserId || r.parent || '')
-          .trim()
-          .toLowerCase()
-        const isDirect =
-          !rParent ||
-          (masterUser && rParent === masterUser) ||
-          String(r.onlyThisReseller) === 'true'
-
-        if (isDirect && rUsername) {
-          directResellerUsernames.add(rUsername.toLowerCase())
-        }
-
-        let resRec
-        try {
-          resRec = $app.findFirstRecordByFilter(
-            'resellers',
-            `username = '${rUsername.replace(/'/g, "''")}'`,
-          )
-        } catch (_) {
-          resRec = new Record(resellersCol)
-        }
-
-        resRec.set('sigma_id', String(r.id || ''))
-        resRec.set('username', rUsername)
-        resRec.set('name', String(r.name || rUsername))
-        resRec.set('parent_username', rParent || masterUser)
-        resRec.set('role', String(r.role || 'reseller'))
-        resRec.set(
-          'status',
-          r.status === 'BLOCKED' ? 'BLOCKED' : r.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      let resRec
+      try {
+        resRec = $app.findFirstRecordByFilter(
+          'resellers',
+          `username = '${rUsername.replace(/'/g, "''")}'`,
         )
-        resRec.set(
-          'credits',
-          typeof r.credits === 'number' ? r.credits : parseInt(r.credits || '0', 10) || 0,
-        )
-        resRec.set('is_direct', isDirect)
-
-        const isMem = r.membership_active === 'YES' || r.membership_active === true
-        resRec.set('is_membership', isMem)
-        resRec.set(
-          'membership_type',
-          r.membership_type === 'PER_ACTIVE_CUSTOMER'
-            ? 'PER_ACTIVE_CUSTOMER'
-            : isMem
-              ? 'FIXED'
-              : 'NONE',
-        )
-
-        let memCost = 0
-        if (r.membership_cost) {
-          const clean = String(r.membership_cost)
-            .replace(/[^\d,\.]/g, '')
-            .replace(',', '.')
-          memCost = parseFloat(clean) || 0
-        }
-        resRec.set('membership_cost', memCost)
-        if (isMem) {
-          resRec.set('membership_recurrence', 'MENSAL')
-          resRec.set('membership_due_day', 10)
-        } else {
-          resRec.set('membership_recurrence', '')
-          resRec.set('membership_due_day', 0)
-        }
-        resRec.set('contact_email', String(r.email || ''))
-        resRec.set('contact_whatsapp', String(r.whatsapp || ''))
-        resRec.set('notes', String(r.note || r.notes || ''))
-        $app.save(resRec)
-        syncStats.resellers++
+      } catch (_) {
+        resRec = new Record($app.findCollectionByNameOrId('resellers'))
       }
-    } else {
-      if (isSigmabBase && resellersRes.res.statusCode === 404) {
-        // Aviso EXPLÍCITO e legível: a Reseller API desta base (sigmab.pro)
-        // não expõe /resellers para este token/plano — NÃO é erro de rede.
-        syncStats.sectionsAttempted.push('revendedores')
-        let resErr = {}
-        try {
-          resErr = JSON.parse(resellersRes.res.raw) || {}
-        } catch (_) {}
-        const resApiMsg = resErr.message || resErr.error || ''
-        syncStats.errors.push(
-          'Revendedores: GET ' +
-            apiUrl +
-            '/resellers respondeu HTTP 404' +
-            (resApiMsg ? ' — ' + resApiMsg : '') +
-            '. A Reseller API deste painel sigmab.pro não disponibiliza o endpoint de revendedores ' +
-            'para este token; a sincronização continua com clientes, servidores e planos.',
-        )
+
+      resRec.set('sigma_id', String(r.id || ''))
+      resRec.set('username', rUsername)
+      resRec.set('name', String(r.name || rUsername))
+      resRec.set('parent_username', rParent || masterUser)
+      resRec.set('role', String(r.role || 'reseller'))
+      resRec.set(
+        'status',
+        r.status === 'BLOCKED' ? 'BLOCKED' : r.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      )
+      resRec.set(
+        'credits',
+        typeof r.credits === 'number' ? r.credits : parseFloat(r.credits || '0') || 0,
+      )
+      resRec.set('is_direct', isDirect)
+
+      const isMem = r.membership_active === 'YES' || r.membership_active === true
+      resRec.set('is_membership', isMem)
+      resRec.set(
+        'membership_type',
+        r.membership_type === 'PER_ACTIVE_CUSTOMER'
+          ? 'PER_ACTIVE_CUSTOMER'
+          : isMem
+            ? 'FIXED'
+            : 'NONE',
+      )
+
+      let memCost = 0
+      if (r.membership_cost) {
+        const clean = String(r.membership_cost)
+          .replace(/[^\d,\.]/g, '')
+          .replace(',', '.')
+        memCost = parseFloat(clean) || 0
+      }
+      resRec.set('membership_cost', memCost)
+      if (isMem) {
+        resRec.set('membership_recurrence', String(r.membership_days_recurrency || '30'))
+        resRec.set('membership_due_day', 10)
       } else {
-        handleSectionResponse('revendedores', resellersRes.res)
+        resRec.set('membership_recurrence', '')
+        resRec.set('membership_due_day', 0)
       }
+      resRec.set('contact_email', String(r.email || ''))
+      resRec.set('contact_whatsapp', String(r.whatsapp || ''))
+      resRec.set('notes', String(r.note || r.notes || ''))
+      resRec.set('sigma_removed', false)
+      $app.save(resRec)
+      syncStats.resellers++
+    }
+
+    // GET /users?countServer=true paginado (o campo last_page pode vir no
+    // topo do envelope ou em meta.last_page).
+    let userPage = 1
+    for (let i = 0; i < 40; i++) {
+      const res = $http.send({
+        url: apiUrl + '/users?page=' + userPage + '&per_page=100&countServer=true',
+        method: 'GET',
+        headers: headers,
+        timeout: 45,
+      })
+      if (res.statusCode !== 200) {
+        let errData = {}
+        try {
+          errData = JSON.parse(res.raw) || {}
+        } catch (_) {}
+        const apiMsg = errData.message || errData.error || ''
+        syncStats.errors.push(
+          'Falha ao obter revendedores (/users): HTTP ' +
+            res.statusCode +
+            (apiMsg ? ' — ' + apiMsg : ''),
+        )
+        break
+      }
+      let json = {}
+      try {
+        json = JSON.parse(res.raw)
+      } catch (_) {}
+      const items = extractList(json, ['users'])
+      for (const r of items) {
+        try {
+          upsertResellerReal(r)
+        } catch (e) {
+          syncStats.errors.push('Falha ao gravar revendedor: ' + (e.message || String(e)))
+        }
+      }
+      const lastPage = parseInt(
+        (json.last_page || (json.meta && json.meta.last_page) || '1').toString(),
+        10,
+      )
+      if (!items.length || (lastPage && userPage >= lastPage)) break
+      userPage++
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))
@@ -807,28 +817,45 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
     syncStats.errors.push('Erro ao importar servidores: ' + (err.message || String(err)))
   }
 
-  // 2.2 Importar Revendas (GET /resellers?todos=true ou /resellers paginado)
+  // 2.2 Importar Revendedores — GET /users (a API NÃO possui /resellers;
+  // a Reseller API de painéis sigmab.pro lista revendedores por /users,
+  // o mesmo caminho que a sincronização automática já usa).
   const directResellerUsernames = new Set()
   if (masterUser) {
     directResellerUsernames.add(masterUser)
   }
 
   try {
-    const resellersRes = fetchAllPaged(isSigmabBase ? '/resellers' : '/resellers?todos=true')
-    if (resellersRes.res.statusCode === 200) {
-      const resJson =
-        resellersRes.list !== null
-          ? { data: { data: resellersRes.list } }
-          : JSON.parse(resellersRes.raw)
-      if (resJson.success === false) {
-        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+    syncStats.sectionsAttempted.push('revendedores')
+    let userPage = 1
+    for (let i = 0; i < 40; i++) {
+      const res = $http.send({
+        url: apiUrl + '/users?page=' + userPage + '&per_page=100&countServer=true',
+        method: 'GET',
+        headers: headers,
+        timeout: 45,
+      })
+      if (res.statusCode !== 200) {
+        let errData = {}
+        try {
+          errData = JSON.parse(res.raw) || {}
+        } catch (_) {}
+        const apiMsg = errData.message || errData.error || ''
+        syncStats.errors.push(
+          'Falha ao obter revendedores (/users): HTTP ' +
+            res.statusCode +
+            (apiMsg ? ' — ' + apiMsg : ''),
+        )
+        break
       }
-      const resellersList = extractList(resJson, ['resellers', 'users'])
-      const resellersCol = $app.findCollectionByNameOrId('resellers')
-      syncStats.sectionsAttempted.push('revendedores')
-
-      for (const r of resellersList) {
+      let json = {}
+      try {
+        json = JSON.parse(res.raw)
+      } catch (_) {}
+      const items = extractList(json, ['users'])
+      for (const r of items) {
         const rUsername = String(r.username || '')
+        if (!rUsername) continue
         const rParent = String(r.parent_username || r.parentUserId || r.parent || '')
           .trim()
           .toLowerCase()
@@ -836,8 +863,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
           !rParent ||
           (masterUser && rParent === masterUser) ||
           String(r.onlyThisReseller) === 'true'
-
-        if (isDirect && rUsername) {
+        if (isDirect) {
           directResellerUsernames.add(rUsername.toLowerCase())
         }
 
@@ -848,7 +874,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
             `username = '${rUsername.replace(/'/g, "''")}'`,
           )
         } catch (_) {
-          resRec = new Record(resellersCol)
+          resRec = new Record($app.findCollectionByNameOrId('resellers'))
         }
 
         resRec.set('sigma_id', String(r.id || ''))
@@ -862,7 +888,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         )
         resRec.set(
           'credits',
-          typeof r.credits === 'number' ? r.credits : parseInt(r.credits || '0', 10) || 0,
+          typeof r.credits === 'number' ? r.credits : parseFloat(r.credits || '0') || 0,
         )
         resRec.set('is_direct', isDirect)
 
@@ -886,7 +912,7 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         }
         resRec.set('membership_cost', memCost)
         if (isMem) {
-          resRec.set('membership_recurrence', 'MENSAL')
+          resRec.set('membership_recurrence', String(r.membership_days_recurrency || '30'))
           resRec.set('membership_due_day', 10)
         } else {
           resRec.set('membership_recurrence', '')
@@ -895,30 +921,16 @@ routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
         resRec.set('contact_email', String(r.email || ''))
         resRec.set('contact_whatsapp', String(r.whatsapp || ''))
         resRec.set('notes', String(r.note || r.notes || ''))
+        resRec.set('sigma_removed', false)
         $app.save(resRec)
         syncStats.resellers++
       }
-    } else {
-      if (isSigmabBase && resellersRes.res.statusCode === 404) {
-        // Aviso EXPLÍCITO e legível: a Reseller API desta base (sigmab.pro)
-        // não expõe /resellers para este token/plano — NÃO é erro de rede.
-        syncStats.sectionsAttempted.push('revendedores')
-        let resErr = {}
-        try {
-          resErr = JSON.parse(resellersRes.res.raw) || {}
-        } catch (_) {}
-        const resApiMsg = resErr.message || resErr.error || ''
-        syncStats.errors.push(
-          'Revendedores: GET ' +
-            apiUrl +
-            '/resellers respondeu HTTP 404' +
-            (resApiMsg ? ' — ' + resApiMsg : '') +
-            '. A Reseller API deste painel sigmab.pro não disponibiliza o endpoint de revendedores ' +
-            'para este token; a sincronização continua com clientes, servidores e planos.',
-        )
-      } else {
-        handleSectionResponse('revendedores', resellersRes.res)
-      }
+      const lastPage = parseInt(
+        (json.last_page || (json.meta && json.meta.last_page) || '1').toString(),
+        10,
+      )
+      if (!items.length || (lastPage && userPage >= lastPage)) break
+      userPage++
     }
   } catch (err) {
     syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))
