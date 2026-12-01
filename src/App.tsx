@@ -19,6 +19,10 @@ import Atendimento from '@/pages/Atendimento'
 import AtendimentoAudio from '@/pages/AtendimentoAudio'
 import MotoresIA from '@/pages/MotoresIA'
 import Checkout from '@/pages/Checkout'
+import Creditos from '@/pages/Creditos'
+import SolicitacoesConteudo from '@/pages/SolicitacoesConteudo'
+import DnsRevendas from '@/pages/DnsRevendas'
+import ContatosBanidos from '@/pages/ContatosBanidos'
 import NotFound from '@/pages/NotFound'
 
 export default function App() {
@@ -33,6 +37,10 @@ export default function App() {
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
               <Route path="/clientes" element={<Clientes />} />
               <Route path="/revendedores" element={<Revendedores />} />
+              <Route path="/creditos" element={<Creditos />} />
+              <Route path="/solicitacoes-conteudo" element={<SolicitacoesConteudo />} />
+              <Route path="/dns-revendas" element={<DnsRevendas />} />
+              <Route path="/contatos-banidos" element={<ContatosBanidos />} />
               <Route path="/planos-servidores" element={<PlanosServidores />} />
               <Route path="/cobrancas" element={<Cobrancas />} />
               <Route path="/financeiro" element={<Financeiro />} />

@@ -1420,9 +1420,87 @@ routerAdd('POST', '/backend/v1/billing/confirm-and-renew', (c) => {
       invoice.set('renewal_status', 'MANUAL_REQUIRED')
     }
   } else {
+    // Mensalidade de REVENDEDOR (mensalista): renova o membership na Sigma
+    // usando o MESMO caminho Bearer da sincronização (sigmab.pro => Bearer).
     renewalLog = 'Mensalidade de revenda confirmada.'
     invoice.set('renewal_status', 'RENEWED')
     invoice.set('renewed_at', nowIso)
+
+    let settings
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (settings) {
+      let resellerRec = null
+      try {
+        resellerRec = $app.findFirstRecordByFilter(
+          'resellers',
+          `username = '${invoice.getString('reseller_username')}'`,
+        )
+      } catch (_) {}
+
+      const sigmaUserId = resellerRec ? resellerRec.getString('sigma_id') : ''
+      if (sigmaUserId) {
+        try {
+          let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+          apiUrl = apiUrl.replace(/\/+$/, '')
+          const rawKey = settings.getString('sigma_api_key')
+          const rawToken = settings.getString('sigma_panel_token')
+          const renewToken = rawToken || (!/^pnl_/.test(rawKey) ? rawKey : '')
+          const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+          const renewHeaders = { 'Content-Type': 'application/json' }
+          if (isSigmabBase) {
+            renewHeaders.Authorization = 'Bearer ' + renewToken
+          } else {
+            renewHeaders['x-api-key'] = rawKey
+            if (renewToken) renewHeaders['x-painel-token'] = renewToken
+            if (settings.getString('sigma_auth_mode') === 'credentials') {
+              const dom = settings.getString('sigma_domain')
+              const usr = settings.getString('sigma_master_user')
+              const pwd = settings.getString('sigma_password')
+              if (dom) renewHeaders['x-painel-dominio'] = dom
+              if (usr) renewHeaders['x-painel-login'] = usr
+              if (pwd) renewHeaders['x-painel-senha'] = pwd
+            }
+          }
+
+          const renewRes = $http.send({
+            url: apiUrl + '/users/' + encodeURIComponent(sigmaUserId) + '/membership/renew',
+            method: 'POST',
+            headers: renewHeaders,
+            data: JSON.stringify({ months: 1 }),
+            timeout: 25,
+          })
+
+          if (renewRes.statusCode >= 200 && renewRes.statusCode < 300) {
+            renewalLog =
+              'Mensalidade de revenda confirmada e membership renovado no Sigma (POST /users/' +
+              sigmaUserId +
+              '/membership/renew).'
+          } else {
+            renewalOk = false
+            renewalLog =
+              'Mensalidade confirmada, mas a renovação no Sigma falhou: HTTP ' +
+              renewRes.statusCode +
+              ' - ' +
+              renewRes.raw
+            invoice.set('renewal_status', 'FAILED')
+          }
+        } catch (err) {
+          renewalOk = false
+          renewalLog =
+            'Mensalidade confirmada, mas a renovação no Sigma falhou: ' +
+            (err.message || String(err))
+          invoice.set('renewal_status', 'FAILED')
+        }
+      } else {
+        renewalLog =
+          'Mensalidade confirmada. Revendedor sem sigma_id local — renovação de membership não enviada à Sigma.'
+      }
+    } else {
+      renewalLog = 'Mensalidade confirmada. Configurações do Sigma ausentes.'
+    }
   }
 
   invoice.set('renewal_notes', renewalLog)

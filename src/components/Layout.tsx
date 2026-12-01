@@ -27,6 +27,10 @@ import {
   Mic,
   Cpu,
   ShoppingCart,
+  Wallet,
+  ClipboardList,
+  Globe,
+  ShieldBan,
 } from 'lucide-react'
 import { triggerSigmaSync } from '@/services/sigma'
 import { toast } from 'sonner'
@@ -44,9 +48,13 @@ const navGroups = [
       { to: '/clientes', label: 'Clientes', icon: Users },
       { to: '/revendedores', label: 'Revendedores', icon: Network },
       { to: '/planos-servidores', label: 'Planos & Servidores', icon: Server },
+      { to: '/creditos', label: 'Créditos', icon: Wallet },
       { to: '/cobrancas', label: 'Cobranças & Pix', icon: Receipt },
       { to: '/financeiro', label: 'Financeiro', icon: DollarSign },
       { to: '/relatorio-vendas', label: 'Relatório de Vendas', icon: BarChart3 },
+      { to: '/solicitacoes-conteudo', label: 'Solicitações de Conteúdo', icon: ClipboardList },
+      { to: '/dns-revendas', label: 'DNS de Revendas', icon: Globe },
+      { to: '/contatos-banidos', label: 'Contatos Banidos', icon: ShieldBan },
     ],
   },
   {
