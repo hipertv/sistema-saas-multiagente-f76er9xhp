@@ -18,6 +18,7 @@ export interface ClientWritePayload {
   whatsapp?: string
   notes?: string
   package_id?: string
+  plan_id?: string
   server_id?: string
   plan_name?: string
   server_name?: string
@@ -52,6 +53,12 @@ export type CreateSigmaResellerPayload = Pick<
   ResellerWritePayload,
   'username' | 'password' | 'name' | 'whatsapp' | 'credits'
 >
+
+/** Payload do formulário "Novo Cliente" do painel. */
+export type CreateSigmaClientPayload = ClientWritePayload
+
+/** Payload do formulário "Editar Cliente" do painel (sempre leva id local). */
+export type UpdateSigmaClientPayload = ClientWritePayload
 
 export interface SigmaMutationResult<T = unknown> {
   success: boolean
@@ -103,10 +110,13 @@ export function updateSigmaClient(payload: ClientWritePayload) {
   )
 }
 
-export function deleteSigmaClient(payload: { id?: string; username?: string; sigma_id?: string }) {
+export function deleteSigmaClient(
+  payload: string | { id?: string; username?: string; sigma_id?: string },
+) {
+  const body = typeof payload === 'string' ? { id: payload } : { ...payload }
   return callHook<null>(
     '/backend/v1/sigma/clients/delete',
-    { ...payload },
+    body,
     'Falha ao excluir cliente no Sigma',
   )
 }
@@ -131,14 +141,13 @@ export function updateSigmaReseller(payload: ResellerWritePayload) {
   )
 }
 
-export function deleteSigmaReseller(payload: {
-  id?: string
-  username?: string
-  sigma_id?: string
-}) {
+export function deleteSigmaReseller(
+  payload: string | { id?: string; username?: string; sigma_id?: string },
+) {
+  const body = typeof payload === 'string' ? { username: payload } : { ...payload }
   return callHook<null>(
     '/backend/v1/sigma/resellers/delete',
-    { ...payload },
+    body,
     'Falha ao excluir revendedor no Sigma',
   )
 }

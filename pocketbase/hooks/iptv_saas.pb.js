@@ -1038,97 +1038,103 @@ routerAdd('POST', '/backend/v1/billing/confirm-and-renew', (c) => {
 // 5. GESTÃO COMPLETA VIA API SIGMA: CLIENTES E REVENDEDORES (CRUD)
 // ============================================================================
 
-function getSigmaClientConfig() {
-  let settings = null
-  try {
-    settings = $app.findFirstRecordByFilter('settings', "id != ''")
-  } catch (_) {}
-
-  if (!settings) {
-    throw new Error('Configurações não encontradas no sistema.')
-  }
-
-  const apiKey = settings.getString('sigma_api_key')
-  if (!apiKey) {
-    throw new Error('API Key do Sigma não configurada em Configurações.')
-  }
-
-  let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
-  apiUrl = apiUrl.replace(/\/+$/, '')
-
-  const isSigmabBase = /sigmab\.pro/.test(apiUrl)
-  let bearerToken = settings.getString('sigma_panel_token')
-  if (!bearerToken && !/^pnl_/.test(apiKey)) {
-    bearerToken = apiKey
-  }
-
-  const headers = { 'Content-Type': 'application/json' }
-  if (isSigmabBase) {
-    if (!bearerToken) {
-      throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
-    }
-    headers.Authorization = 'Bearer ' + bearerToken
-  } else {
-    headers['x-api-key'] = apiKey
-    const mode = settings.getString('sigma_auth_mode') || 'token'
-    if (mode === 'credentials') {
-      const dom = settings.getString('sigma_domain')
-      const usr = settings.getString('sigma_master_user')
-      const pwd = settings.getString('sigma_password')
-      if (dom) headers['x-painel-dominio'] = dom
-      if (usr) headers['x-painel-login'] = usr
-      if (pwd) headers['x-painel-senha'] = pwd
-    } else if (bearerToken) {
-      headers['x-painel-token'] = bearerToken
-    }
-  }
-
-  const masterUser = (settings.getString('sigma_master_user') || '').trim()
-
-  return { settings, apiUrl, headers, isSigmabBase, masterUser }
-}
-
-function parseSigmaApiError(res, fallbackMessage) {
-  let errData = {}
-  let apiMsg = ''
-  try {
-    errData = JSON.parse(res.raw) || {}
-    apiMsg = errData.message || errData.error || errData.msg || ''
-    if (!apiMsg && errData.errors) {
-      if (typeof errData.errors === 'object') {
-        const parts = []
-        for (const k in errData.errors) {
-          const v = errData.errors[k]
-          parts.push(Array.isArray(v) ? v.join(', ') : String(v))
-        }
-        apiMsg = parts.join(' | ')
-      } else {
-        apiMsg = String(errData.errors)
-      }
-    }
-  } catch (_) {}
-
-  const fullMsg = apiMsg
-    ? `HTTP ${res.statusCode} - ${apiMsg}`
-    : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
-  return { fullMsg, data: errData }
-}
-
-function auditSigmaAction(author, action, target, details, result) {
-  try {
-    const auditCol = $app.findCollectionByNameOrId('audit_logs')
-    const audit = new Record(auditCol)
-    audit.set('author', author || 'Admin')
-    audit.set('action', action)
-    audit.set('target', target)
-    audit.set('details', details)
-    audit.set('result', result ? 'SUCCESS' : 'FAILED')
-    $app.save(audit)
-  } catch (_) {}
-}
-
 // 5.1 Criar Cliente na API Sigma + sincronizar local
 routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1148,7 +1154,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1183,13 +1189,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
     })
   } catch (err) {
     const msg = 'Erro de rede ao conectar à API Sigma: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_CREATE', username, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'Falha ao criar cliente no Sigma')
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_CREATE', username, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'Falha ao criar cliente no Sigma')
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_CREATE', username, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1240,7 +1246,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
     // registro salvo na API Sigma com sucesso, erro apenas local
   }
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_CLIENT_CREATE',
     username,
@@ -1258,6 +1264,101 @@ routerAdd('POST', '/backend/v1/sigma/clients/create', (c) => {
 
 // 5.2 Editar Cliente na API Sigma + sincronizar local
 routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1281,7 +1382,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1329,13 +1430,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
     }
   } catch (err) {
     const msg = 'Erro de rede ao editar cliente no Sigma: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'Falha ao atualizar cliente no Sigma')
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'Falha ao atualizar cliente no Sigma')
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_UPDATE', idOrUsername, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1371,7 +1472,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_CLIENT_UPDATE',
     idOrUsername,
@@ -1388,6 +1489,101 @@ routerAdd('POST', '/backend/v1/sigma/clients/update', (c) => {
 
 // 5.3 Excluir Cliente na API Sigma + remover local
 routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1412,7 +1608,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1441,13 +1637,13 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
     }
   } catch (err) {
     const msg = 'Erro de rede ao excluir cliente no Sigma: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'Falha ao excluir cliente no Sigma')
-    auditSigmaAction(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'Falha ao excluir cliente no Sigma')
+    sigmaAuditFn(authorName, 'SIGMA_CLIENT_DELETE', idOrUsername, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1469,7 +1665,7 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_CLIENT_DELETE',
     idOrUsername,
@@ -1485,6 +1681,101 @@ routerAdd('POST', '/backend/v1/sigma/clients/delete', (c) => {
 
 // 5.4 Criar Revendedor na API Sigma + sincronizar local
 routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1507,7 +1798,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1536,13 +1827,13 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
   } catch (err) {
     const msg =
       'Erro de rede ao conectar à API Sigma para criar revendedor: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_CREATE', username, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a criação do revendedor.')
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_CREATE', username, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'A API Sigma recusou a criação do revendedor.')
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_CREATE', username, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1584,7 +1875,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
     $app.save(localRecord)
   } catch (_) {}
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_RESELLER_CREATE',
     username,
@@ -1602,6 +1893,101 @@ routerAdd('POST', '/backend/v1/sigma/resellers/create', (c) => {
 
 // 5.5 Editar Revendedor na API Sigma + sincronizar local
 routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1625,7 +2011,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1664,13 +2050,13 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
     }
   } catch (err) {
     const msg = 'Erro de rede ao editar revendedor no Sigma: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a atualização do revendedor.')
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'A API Sigma recusou a atualização do revendedor.')
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_UPDATE', idOrUsername, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1701,7 +2087,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_RESELLER_UPDATE',
     idOrUsername,
@@ -1718,6 +2104,101 @@ routerAdd('POST', '/backend/v1/sigma/resellers/update', (c) => {
 
 // 5.6 Excluir Revendedor na API Sigma + remover local
 routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
+  function sigmaCfgFn() {
+    let settings = null
+    try {
+      settings = $app.findFirstRecordByFilter('settings', "id != ''")
+    } catch (_) {}
+
+    if (!settings) {
+      throw new Error('Configurações não encontradas no sistema.')
+    }
+
+    const apiKey = settings.getString('sigma_api_key')
+    if (!apiKey) {
+      throw new Error('API Key do Sigma não configurada em Configurações.')
+    }
+
+    let apiUrl = settings.getString('sigma_api_url') || 'https://apiiptv.quickgestor.com/api'
+    apiUrl = apiUrl.replace(/\/+$/, '')
+
+    const isSigmabBase = /sigmab\.pro/.test(apiUrl)
+    let bearerToken = settings.getString('sigma_panel_token')
+    if (!bearerToken && !/^pnl_/.test(apiKey)) {
+      bearerToken = apiKey
+    }
+
+    const headers = { 'Content-Type': 'application/json' }
+    if (isSigmabBase) {
+      if (!bearerToken) {
+        throw new Error('Token Bearer do painel Sigma obrigatório para sigmab.pro.')
+      }
+      headers.Authorization = 'Bearer ' + bearerToken
+    } else {
+      headers['x-api-key'] = apiKey
+      const mode = settings.getString('sigma_auth_mode') || 'token'
+      if (mode === 'credentials') {
+        const dom = settings.getString('sigma_domain')
+        const usr = settings.getString('sigma_master_user')
+        const pwd = settings.getString('sigma_password')
+        if (dom) headers['x-painel-dominio'] = dom
+        if (usr) headers['x-painel-login'] = usr
+        if (pwd) headers['x-painel-senha'] = pwd
+      } else if (bearerToken) {
+        headers['x-painel-token'] = bearerToken
+      }
+    }
+
+    const masterUser = (settings.getString('sigma_master_user') || '').trim()
+
+    return {
+      settings: settings,
+      apiUrl: apiUrl,
+      headers: headers,
+      isSigmabBase: isSigmabBase,
+      masterUser: masterUser,
+    }
+  }
+
+  function sigmaErrFn(res, fallbackMessage) {
+    let errData = {}
+    let apiMsg = ''
+    try {
+      errData = JSON.parse(res.raw) || {}
+      apiMsg = errData.message || errData.error || errData.msg || ''
+      if (!apiMsg && errData.errors) {
+        if (typeof errData.errors === 'object') {
+          const parts = []
+          for (const k in errData.errors) {
+            const v = errData.errors[k]
+            parts.push(Array.isArray(v) ? v.join(', ') : String(v))
+          }
+          apiMsg = parts.join(' | ')
+        } else {
+          apiMsg = String(errData.errors)
+        }
+      }
+    } catch (_) {}
+
+    const fullMsg = apiMsg
+      ? `HTTP ${res.statusCode} - ${apiMsg}`
+      : `HTTP ${res.statusCode} - ${fallbackMessage || res.raw || 'Erro desconhecido'}`
+    return { fullMsg: fullMsg, data: errData }
+  }
+
+  function sigmaAuditFn(author, action, target, details, result) {
+    try {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const audit = new Record(auditCol)
+      audit.set('author', author || 'Admin')
+      audit.set('action', action)
+      audit.set('target', target)
+      audit.set('details', details)
+      audit.set('result', result ? 'SUCCESS' : 'FAILED')
+      $app.save(audit)
+    } catch (_) {}
+  }
+
   const authRecord = c.auth
   if (!authRecord) {
     return c.json(401, { success: false, message: 'Não autorizado' })
@@ -1742,7 +2223,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
 
   let config
   try {
-    config = getSigmaClientConfig()
+    config = sigmaCfgFn()
   } catch (err) {
     return c.json(400, { success: false, message: err.message })
   }
@@ -1759,13 +2240,13 @@ routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
     })
   } catch (err) {
     const msg = 'Erro de rede ao excluir revendedor no Sigma: ' + (err.message || String(err))
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, msg, false)
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, msg, false)
     return c.json(500, { success: false, message: msg })
   }
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    const errInfo = parseSigmaApiError(res, 'A API Sigma recusou a exclusão do revendedor.')
-    auditSigmaAction(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, errInfo.fullMsg, false)
+    const errInfo = sigmaErrFn(res, 'A API Sigma recusou a exclusão do revendedor.')
+    sigmaAuditFn(authorName, 'SIGMA_RESELLER_DELETE', idOrUsername, errInfo.fullMsg, false)
     return c.json(res.statusCode, {
       success: false,
       statusCode: res.statusCode,
@@ -1790,7 +2271,7 @@ routerAdd('POST', '/backend/v1/sigma/resellers/delete', (c) => {
     }
   } catch (_) {}
 
-  auditSigmaAction(
+  sigmaAuditFn(
     authorName,
     'SIGMA_RESELLER_DELETE',
     idOrUsername,
