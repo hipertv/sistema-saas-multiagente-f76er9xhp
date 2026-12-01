@@ -413,7 +413,6 @@ export default function Clientes() {
               <Input
                 id="search-input"
                 placeholder="Filtrar clientes…"
->>>>>>>
                 className="pl-9 text-sm"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
