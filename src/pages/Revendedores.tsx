@@ -220,7 +220,7 @@ export default function Revendedores() {
           <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-400" aria-hidden="true" />
           <div className="space-y-1 text-sm">
             <p className="font-semibold text-foreground">
-              Lista derivada dos clientes — créditos e mensalidades indisponíveis
+              Origem dos dados — coleção de revendedores tem prioridade
             </p>
             <p className="text-muted-foreground">
               O endpoint <code className="rounded bg-muted px-1 font-mono text-xs">/resellers</code>{' '}
@@ -395,12 +395,23 @@ export default function Revendedores() {
                       </TableCell>
                       <TableCell className="text-xs">
                         {row.reseller ? (
-                          <span className="flex items-center gap-1.5 font-semibold">
-                            <Coins className="size-4 text-amber-400" aria-hidden="true" />
-                            {row.reseller.credits}
+                          <span className="flex flex-col gap-0.5">
+                            <span className="flex items-center gap-1.5 font-semibold">
+                              <Coins className="size-4 text-amber-400" aria-hidden="true" />
+                              {row.reseller.credits}
+                            </span>
                             {row.reseller.is_membership && (
                               <span className="text-[11px] font-normal text-muted-foreground">
-                                • mensalista R$ {(row.reseller.membership_cost ?? 0).toFixed(2)}/mês
+                                Mensalista:{' '}
+                                {row.reseller.membership_type === 'PER_ACTIVE_CUSTOMER'
+                                  ? 'por cliente ativo'
+                                  : 'fixo'}{' '}
+                                • R$ {(row.reseller.membership_cost ?? 0).toFixed(2)} /{' '}
+                                {row.reseller.membership_recurrence === 'ANNUAL'
+                                  ? 'ano'
+                                  : row.reseller.membership_recurrence === 'QUARTERLY'
+                                    ? 'trimestre'
+                                    : 'mês'}
                               </span>
                             )}
                           </span>

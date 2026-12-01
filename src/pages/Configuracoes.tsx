@@ -22,6 +22,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/PageHeader'
 import {
@@ -90,32 +98,66 @@ export default function Configuracoes() {
       setMpAccessToken(data.mp_access_token || '')
       setMpPublicKey(data.mp_public_key || '')
       setAutoSyncEnabled(data.auto_sync_enabled !== false)
-      setAutoSyncInterval(String(data.auto_sync_interval_minutes || 15))
+      const iv = String(data.auto_sync_interval_minutes || 15)
+      setAutoSyncInterval(['5', '15', '30', '60'].includes(iv) ? iv : '15')
     }
     setLoading(false)
+  }
+
+  function buildSavePayload(overrides?: {
+    auto_sync_enabled?: boolean
+    auto_sync_interval_minutes?: number
+  }) {
+    return {
+      sigma_api_url: sigmaApiUrl,
+      sigma_api_key: sigmaApiKey,
+      sigma_auth_mode: sigmaAuthMode,
+      sigma_panel_token: sigmaPanelToken,
+      sigma_domain: sigmaDomain,
+      sigma_master_user: sigmaMasterUser,
+      sigma_password: sigmaPassword,
+      mp_access_token: mpAccessToken,
+      mp_public_key: mpPublicKey,
+      auto_sync_enabled: overrides?.auto_sync_enabled ?? autoSyncEnabled,
+      auto_sync_interval_minutes:
+        overrides?.auto_sync_interval_minutes ?? (parseInt(autoSyncInterval, 10) || 15),
+    }
   }
 
   async function handleSaveSettings(e?: React.FormEvent) {
     if (e) e.preventDefault()
     setSaving(true)
     try {
-      const updated = await saveSettings(settings?.id || '', {
-        sigma_api_url: sigmaApiUrl,
-        sigma_api_key: sigmaApiKey,
-        sigma_auth_mode: sigmaAuthMode,
-        sigma_panel_token: sigmaPanelToken,
-        sigma_domain: sigmaDomain,
-        sigma_master_user: sigmaMasterUser,
-        sigma_password: sigmaPassword,
-        mp_access_token: mpAccessToken,
-        mp_public_key: mpPublicKey,
-        auto_sync_enabled: autoSyncEnabled,
-        auto_sync_interval_minutes: parseInt(autoSyncInterval, 10) || 15,
-      })
+      const updated = await saveSettings(settings?.id || '', buildSavePayload())
       setSettings(updated)
       toast.success('Configurações salvas com sucesso!')
     } catch (err: any) {
       toast.error('Erro ao salvar configurações: ' + (err?.message || 'Falha na persistência'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Persiste imediatamente a chave e o intervalo da sincronização automática,
+  // sem depender do usuário clicar em "Salvar".
+  async function persistAutoSync(nextEnabled: boolean, nextInterval: string) {
+    setAutoSyncEnabled(nextEnabled)
+    setAutoSyncInterval(nextInterval)
+    setSaving(true)
+    try {
+      const updated = await saveSettings(
+        settings?.id || '',
+        buildSavePayload({
+          auto_sync_enabled: nextEnabled,
+          auto_sync_interval_minutes: parseInt(nextInterval, 10) || 15,
+        }),
+      )
+      setSettings(updated)
+      toast.success(
+        `Sincronização automática ${nextEnabled ? 'ativada' : 'desativada'} (intervalo de ${nextInterval} min).`,
+      )
+    } catch (err: any) {
+      toast.error('Erro ao salvar a sincronização automática: ' + (err?.message || 'Falha'))
     } finally {
       setSaving(false)
     }
@@ -537,14 +579,71 @@ export default function Configuracoes() {
                 </div>
                 <Badge
                   variant={
-                    settings?.sync_status === 'completed_with_warnings' ? 'destructive' : 'outline'
+                    settings?.sync_last_error || settings?.sync_status === 'error'
+                      ? 'destructive'
+                      : settings?.sync_status === 'completed_with_warnings'
+                        ? 'secondary'
+                        : 'outline'
                   }
                   className="ml-auto"
                 >
-                  {settings?.sync_status === 'completed_with_warnings'
-                    ? 'Concluído com avisos'
-                    : settings?.sync_status || 'Aguardando'}
+                  {settings?.sync_last_error
+                    ? 'Com erro'
+                    : settings?.sync_status === 'completed_with_warnings'
+                      ? 'Concluído com avisos'
+                      : settings?.sync_status || 'Aguardando'}
                 </Badge>
+              </div>
+
+              {settings?.sync_last_error && (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertTitle>Erro na última sincronização</AlertTitle>
+                  <AlertDescription className="break-words text-xs">
+                    {settings.sync_last_error}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <div className="space-y-4 rounded-lg border p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="auto-sync-enabled" className="text-sm font-semibold">
+                      Sincronização automática
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Mantém clientes, revendedores, planos e servidores atualizados em segundo
+                      plano, no intervalo escolhido abaixo.
+                    </p>
+                  </div>
+                  <Switch
+                    id="auto-sync-enabled"
+                    checked={autoSyncEnabled}
+                    onCheckedChange={(v) => persistAutoSync(v, autoSyncInterval)}
+                  />
+                </div>
+
+                <div className="max-w-xs space-y-2">
+                  <Label htmlFor="auto-sync-interval">Intervalo entre sincronizações</Label>
+                  <Select
+                    value={autoSyncInterval}
+                    onValueChange={(v) => persistAutoSync(autoSyncEnabled, v)}
+                    disabled={!autoSyncEnabled}
+                  >
+                    <SelectTrigger id="auto-sync-interval">
+                      <SelectValue placeholder="Selecione o intervalo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5">5 minutos</SelectItem>
+                      <SelectItem value="15">15 minutos</SelectItem>
+                      <SelectItem value="30">30 minutos</SelectItem>
+                      <SelectItem value="60">60 minutos</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    A alteração é salva imediatamente e vale também para o cron do servidor.
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-2">

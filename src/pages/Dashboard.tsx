@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getClients, getAuditLogs } from '@/services/data'
 import { getPayments, getInvoices } from '@/services/billing'
-import type { Client, Invoice, Payment, AuditLog } from '@/types/iptv'
-import { triggerSigmaSync } from '@/services/sigma'
+import type { Client, Invoice, Payment, AuditLog, Settings } from '@/types/iptv'
+import { getSettings, triggerSigmaSync } from '@/services/sigma'
 import { computeDashboardMetrics, variationPct } from '@/lib/dashboardMetrics'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,20 @@ import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+// "há 5 min" / "há 2 h" / "há 3 dias" para o indicador de sincronização
+function formatRelativeSync(iso: string): string | null {
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return null
+  const diff = Date.now() - t
+  const min = Math.round(diff / 60000)
+  if (min < 1) return 'agora mesmo'
+  if (min < 60) return `há ${min} min`
+  const h = Math.round(min / 60)
+  if (h < 24) return `há ${h} h`
+  const d = Math.round(h / 24)
+  return `há ${d} ${d === 1 ? 'dia' : 'dias'}`
+}
 
 // Número que sobe animado até o valor real
 function AnimatedValue({ value, currency = false }: { value: number; currency?: boolean }) {
@@ -205,17 +219,20 @@ export default function Dashboard() {
   })
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  const [settings, setSettings] = useState<Settings | null>(null)
 
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [clients, invoices, payments, logs] = await Promise.all([
+      const [clients, invoices, payments, logs, st] = await Promise.all([
         getClients(),
         getInvoices(),
         getPayments(),
         getAuditLogs(),
+        getSettings(),
       ])
       setData({ clients, invoices, payments, logs })
+      setSettings(st)
     } catch (err: any) {
       toast.error('Erro ao carregar dados do dashboard: ' + (err?.message || 'Falha'))
     } finally {
@@ -254,6 +271,22 @@ export default function Dashboard() {
     () => computeDashboardMetrics(data.clients, data.invoices, data.payments),
     [data],
   )
+
+  const syncHasError = Boolean(
+    settings?.sync_last_error ||
+    settings?.sync_status === 'error' ||
+    settings?.sync_status === 'failed',
+  )
+  const lastSyncLabel = settings?.last_sync_at
+    ? new Date(settings.last_sync_at).toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null
+  const lastSyncRelative = settings?.last_sync_at ? formatRelativeSync(settings.last_sync_at) : null
 
   const revenueSpark = metrics.dailyRevenue
   const chartData = useMemo(() => {
@@ -300,6 +333,44 @@ export default function Dashboard() {
           <RefreshCw className={cn('size-4', syncing && 'animate-spin')} aria-hidden="true" />
           {syncing ? 'Sincronizando…' : 'Sincronizar Sigma'}
         </Button>
+      </div>
+
+      {/* Indicador de última sincronização com o Sigma */}
+      <div
+        role="status"
+        className={cn(
+          'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5 text-sm',
+          syncHasError
+            ? 'border-red-500/40 bg-red-500/10 text-red-300'
+            : 'border-border/70 bg-card text-muted-foreground',
+        )}
+      >
+        {syncHasError ? (
+          <AlertCircle className="size-4 shrink-0 text-red-400" aria-hidden="true" />
+        ) : (
+          <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
+        )}
+        {lastSyncLabel ? (
+          <span>
+            Última sincronização:{' '}
+            <strong className={cn('font-semibold', syncHasError && 'text-red-200')}>
+              {lastSyncLabel}
+            </strong>
+            {lastSyncRelative && (
+              <span className="text-xs text-muted-foreground"> ({lastSyncRelative})</span>
+            )}
+          </span>
+        ) : (
+          <span>Nenhuma sincronização executada ainda.</span>
+        )}
+        {syncHasError && settings?.sync_last_error && (
+          <span className="w-full text-xs text-red-300/90">Erro: {settings.sync_last_error}</span>
+        )}
+        {!syncHasError && settings?.sync_status === 'completed_with_warnings' && (
+          <Badge variant="outline" className="border-amber-500/40 text-amber-300">
+            Concluída com avisos
+          </Badge>
+        )}
       </div>
 
       {/* KPIs com variação vs mês anterior */}
