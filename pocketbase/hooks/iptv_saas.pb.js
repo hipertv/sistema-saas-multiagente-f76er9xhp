@@ -154,7 +154,424 @@ routerAdd('POST', '/backend/v1/sigma/test-connection', (c) => {
   }
 })
 
-// 2. Rota de sincronização completa dos dados da conta principal e revendedores diretos
+// 2. Sincronização completa dos dados da conta principal e revendedores diretos.
+// O núcleo é a função GLOBAL sigmaSyncAll (topo do arquivo) para que o cron da
+// sincronização automática reutilize EXATAMENTE o mesmo caminho da sync manual.
+// Variáveis "let settings"/"let apiUrl"/"let bearerToken"/"let headers" do corpo
+// precisam de escopo próprio — por isso sigmaSyncAll aceita tudo como parâmetro.
+
+// Global: sincroniza tudo que a API Sigma expõe (servidores/planos, revendedores,
+// clientes), marca clientes que sumiram do Sigma, grava last_sync_at/sync_status
+// e escreve a auditoria. Devolve as mesmas stats da rota manual.
+function sigmaSyncAll(syncSettings, apiKey, apiUrl, headers, masterUser, isSigmabBase, authorName) {
+  settings = syncSettings
+  // 2.0 Estado para a lista de clientes: usernames vistos nesta passada.
+  const seenClientUsernames = new Set()
+  const syncStats = {
+    servers: 0,
+    plans: 0,
+    resellers: 0,
+    clients: 0,
+    clientsRemoved: 0,
+    errors: [],
+    sectionsAttempted: [],
+    sectionsSucceeded: 0,
+  }
+  // helper local: trata a resposta crua da API Sigma e registra o erro real por seção
+  const handleSectionResponse = (sectionLabel, res) => {
+    syncStats.sectionsAttempted.push(sectionLabel)
+    let errData = {}
+    try {
+      errData = JSON.parse(res.raw) || {}
+    } catch (_) {}
+    const apiMessage = errData.message || errData.error || ''
+    syncStats.errors.push(
+      'Falha ao obter ' +
+        sectionLabel +
+        ': HTTP ' +
+        res.statusCode +
+        (apiMessage ? ' — ' + apiMessage : ''),
+    )
+  }
+  // helper local: a Reseller API (painéis sigmab.pro) devolve listas Laravel
+  // paginadas no campo "data"; a SIGMAN devolve "servers"/"users"/"resellers".
+  const extractList = (resJson, sigmanKeys) => {
+    if (Array.isArray(resJson)) return resJson
+    for (const k of sigmanKeys) {
+      if (Array.isArray(resJson[k])) return resJson[k]
+    }
+    if (resJson.data && Array.isArray(resJson.data.data)) return resJson.data.data
+    if (Array.isArray(resJson.data)) return resJson.data
+    return []
+  }
+  const fetchAllPaged = (path) => {
+    if (!isSigmabBase) {
+      const res = $http.send({ url: apiUrl + path, method: 'GET', headers, timeout: 45 })
+      return { res: res, list: null }
+    }
+    // Reseller API: paginação page/per_page (padrão 15 — buscar tudo)
+    let page = 1
+    const all = []
+    let lastRes = null
+    for (let i = 0; i < 40; i++) {
+      const sep = path.includes('?') ? '&' : '?'
+      const res = $http.send({
+        url: apiUrl + path + sep + 'page=' + page + '&per_page=100',
+        method: 'GET',
+        headers: headers,
+        timeout: 45,
+      })
+      lastRes = res
+      if (res.statusCode !== 200) break
+      let json = {}
+      try {
+        json = JSON.parse(res.raw)
+      } catch (_) {}
+      const batch = extractList(json, [])
+      all.push(...batch)
+      const lastPage = parseInt((json.meta && json.meta.last_page) || json.last_page || '1', 10)
+      if (!batch.length || (lastPage && page >= lastPage)) break
+      page++
+    }
+    return { res: lastRes, list: all }
+  }
+
+  // 2.1 Importar Servidores e Pacotes (GET /servers)
+  try {
+    const serversRes = fetchAllPaged('/servers')
+    if (serversRes.res.statusCode === 200) {
+      syncStats.sectionsAttempted.push('servidores')
+      syncStats.sectionsSucceeded++
+      const resJson =
+        serversRes.list !== null ? { data: { data: serversRes.list } } : JSON.parse(serversRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
+      const serverList = extractList(resJson, ['servers'])
+
+      const serversCol = $app.findCollectionByNameOrId('servers')
+      const plansCol = $app.findCollectionByNameOrId('plans')
+
+      for (const s of serverList) {
+        let serverRec
+        try {
+          serverRec = $app.findFirstRecordByFilter(
+            'servers',
+            `sigma_id = '${s.id}' || name = '${s.name.replace(/'/g, "''")}'`,
+          )
+        } catch (_) {
+          serverRec = new Record(serversCol)
+        }
+        serverRec.set('sigma_id', String(s.id || ''))
+        serverRec.set('name', String(s.name || 'Servidor'))
+        serverRec.set('type', 'IPTV')
+        serverRec.set('is_online', true)
+        serverRec.set('online_connections', 0)
+        $app.save(serverRec)
+        syncStats.servers++
+
+        const packages = s.packages || s.server_packages || []
+        for (const p of packages) {
+          let planRec
+          try {
+            planRec = $app.findFirstRecordByFilter('plans', `sigma_id = '${p.id}'`)
+          } catch (_) {
+            planRec = new Record(plansCol)
+          }
+          planRec.set('sigma_id', String(p.id || ''))
+          planRec.set('name', String(p.name || 'Plano'))
+          planRec.set('server_id', String(s.id || ''))
+          planRec.set('server_name', String(s.name || ''))
+          planRec.set('plan_price_raw', String(p.plan_price || ''))
+
+          let numPrice = 0
+          if (p.plan_price) {
+            const clean = String(p.plan_price)
+              .replace(/[^\d,\.]/g, '')
+              .replace(',', '.')
+            numPrice = parseFloat(clean) || 0
+          }
+          planRec.set('price', numPrice || 25)
+          planRec.set('duration_days', 30)
+          planRec.set('connections', 1)
+          planRec.set('credits', 1)
+          planRec.set('is_active', true)
+          $app.save(planRec)
+          syncStats.plans++
+        }
+      }
+    } else {
+      handleSectionResponse('servidores', serversRes.res)
+    }
+  } catch (err) {
+    syncStats.errors.push('Erro ao importar servidores: ' + (err.message || String(err)))
+  }
+
+  // 2.2 Importar Revendas (GET /resellers?todos=true ou /resellers paginado)
+  const directResellerUsernames = new Set()
+  if (masterUser) {
+    directResellerUsernames.add(masterUser)
+  }
+
+  try {
+    const resellersRes = fetchAllPaged(isSigmabBase ? '/resellers' : '/resellers?todos=true')
+    if (resellersRes.res.statusCode === 200) {
+      syncStats.sectionsAttempted.push('revendedores')
+      syncStats.sectionsSucceeded++
+      const resJson =
+        resellersRes.list !== null
+          ? { data: { data: resellersRes.list } }
+          : JSON.parse(resellersRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
+      const resellersList = extractList(resJson, ['resellers', 'users'])
+      const resellersCol = $app.findCollectionByNameOrId('resellers')
+
+      for (const r of resellersList) {
+        const rUsername = String(r.username || '')
+        const rParent = String(r.parent_username || r.parentUserId || r.parent || '')
+          .trim()
+          .toLowerCase()
+        const isDirect =
+          !rParent ||
+          (masterUser && rParent === masterUser) ||
+          String(r.onlyThisReseller) === 'true'
+
+        if (isDirect && rUsername) {
+          directResellerUsernames.add(rUsername.toLowerCase())
+        }
+
+        let resRec
+        try {
+          resRec = $app.findFirstRecordByFilter(
+            'resellers',
+            `username = '${rUsername.replace(/'/g, "''")}'`,
+          )
+        } catch (_) {
+          resRec = new Record(resellersCol)
+        }
+
+        resRec.set('sigma_id', String(r.id || ''))
+        resRec.set('username', rUsername)
+        resRec.set('name', String(r.name || rUsername))
+        resRec.set('parent_username', rParent || masterUser)
+        resRec.set('role', String(r.role || 'reseller'))
+        resRec.set(
+          'status',
+          r.status === 'BLOCKED' ? 'BLOCKED' : r.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        )
+        resRec.set(
+          'credits',
+          typeof r.credits === 'number' ? r.credits : parseInt(r.credits || '0', 10) || 0,
+        )
+        resRec.set('is_direct', isDirect)
+
+        const isMem = r.membership_active === 'YES' || r.membership_active === true
+        resRec.set('is_membership', isMem)
+        resRec.set(
+          'membership_type',
+          r.membership_type === 'PER_ACTIVE_CUSTOMER'
+            ? 'PER_ACTIVE_CUSTOMER'
+            : isMem
+              ? 'FIXED'
+              : 'NONE',
+        )
+
+        let memCost = 0
+        if (r.membership_cost) {
+          const clean = String(r.membership_cost)
+            .replace(/[^\d,\.]/g, '')
+            .replace(',', '.')
+          memCost = parseFloat(clean) || 0
+        }
+        resRec.set('membership_cost', memCost)
+        if (isMem) {
+          resRec.set('membership_recurrence', 'MENSAL')
+          resRec.set('membership_due_day', 10)
+        } else {
+          resRec.set('membership_recurrence', '')
+          resRec.set('membership_due_day', 0)
+        }
+        resRec.set('contact_email', String(r.email || ''))
+        resRec.set('contact_whatsapp', String(r.whatsapp || ''))
+        resRec.set('notes', String(r.note || r.notes || ''))
+        $app.save(resRec)
+        syncStats.resellers++
+      }
+    } else {
+      if (isSigmabBase && resellersRes.res.statusCode === 404) {
+        // Aviso EXPLÍCITO e legível: a Reseller API desta base (sigmab.pro)
+        // não expõe /resellers para este token/plano — NÃO é erro de rede.
+        syncStats.sectionsAttempted.push('revendedores')
+        let resErr = {}
+        try {
+          resErr = JSON.parse(resellersRes.res.raw) || {}
+        } catch (_) {}
+        const resApiMsg = resErr.message || resErr.error || ''
+        syncStats.errors.push(
+          'Revendedores: GET ' +
+            apiUrl +
+            '/resellers respondeu HTTP 404' +
+            (resApiMsg ? ' — ' + resApiMsg : '') +
+            '. A Reseller API deste painel sigmab.pro não disponibiliza o endpoint de revendedores ' +
+            'para este token; a sincronização continua com clientes, servidores e planos.',
+        )
+      } else {
+        handleSectionResponse('revendedores', resellersRes.res)
+      }
+    }
+  } catch (err) {
+    syncStats.errors.push('Erro ao importar revendedores: ' + (err.message || String(err)))
+  }
+
+  // 2.3 Importar Clientes (GET /customers paginado na Reseller API; /users na SIGMAN)
+  try {
+    const clientsRes = fetchAllPaged(isSigmabBase ? '/customers' : '/users?todos=true')
+    if (clientsRes.res.statusCode === 200) {
+      syncStats.sectionsAttempted.push('clientes')
+      syncStats.sectionsSucceeded++
+      const resJson =
+        clientsRes.list !== null ? { data: { data: clientsRes.list } } : JSON.parse(clientsRes.raw)
+      if (resJson.success === false) {
+        throw new Error(resJson.message || resJson.error || 'A API respondeu com success:false')
+      }
+      const userList = extractList(resJson, ['users', 'customers'])
+      const clientsCol = $app.findCollectionByNameOrId('clients')
+
+      for (const u of userList) {
+        const uUsername = String(u.username || '')
+        if (!uUsername) continue
+
+        const resellerOwner = String(u.reseller || u.userId || u.reseller_username || '')
+          .trim()
+          .toLowerCase()
+        const isDirect =
+          !resellerOwner ||
+          (masterUser && resellerOwner === masterUser) ||
+          directResellerUsernames.has(resellerOwner)
+
+        let clientRec
+        try {
+          clientRec = $app.findFirstRecordByFilter(
+            'clients',
+            `username = '${uUsername.replace(/'/g, "''")}'`,
+          )
+        } catch (_) {
+          clientRec = new Record(clientsCol)
+        }
+
+        clientRec.set('sigma_id', String(u.id || ''))
+        clientRec.set('username', uUsername)
+        clientRec.set('password', String(u.password || ''))
+        clientRec.set('name', String(u.name || uUsername))
+        clientRec.set('email', String(u.email || ''))
+        clientRec.set('whatsapp', String(u.whatsapp || ''))
+        clientRec.set('telegram', String(u.telegram || ''))
+        clientRec.set('notes', String(u.notes || ''))
+        clientRec.set('plan_id', String(u.package_id || u.packageId || ''))
+        clientRec.set('plan_name', String(u.package_name || u.packageName || 'Plano Padrão'))
+        clientRec.set('server_id', String(u.server_id || u.serverId || ''))
+        clientRec.set('server_name', String(u.server_name || u.serverName || ''))
+        clientRec.set('reseller_username', resellerOwner || masterUser)
+        clientRec.set('is_direct', isDirect)
+
+        let statusVal = 'ACTIVE'
+        if (u.is_trial || u.isTrial) {
+          statusVal = 'TRIAL'
+        } else if (u.status === 'BLOCKED') {
+          statusVal = 'BLOCKED'
+        } else if (u.status === 'EXPIRED') {
+          statusVal = 'EXPIRED'
+        } else if (u.expires_at) {
+          const expDate = new Date(u.expires_at.replace(' ', 'T'))
+          if (expDate < new Date()) {
+            statusVal = 'EXPIRED'
+          }
+        }
+        clientRec.set('status', statusVal)
+        clientRec.set('expires_at', String(u.expires_at || ''))
+        clientRec.set('connections', parseInt(u.connections || '1', 10) || 1)
+        clientRec.set('is_trial', Boolean(u.is_trial || u.isTrial))
+
+        let planPrice = 25
+        if (u.plan_price) {
+          const clean = String(u.plan_price)
+            .replace(/[^\d,\.]/g, '')
+            .replace(',', '.')
+          planPrice = parseFloat(clean) || 25
+        }
+        clientRec.set('plan_price', planPrice)
+        clientRec.set('last_sync_at', new Date().toISOString())
+        clientRec.set('sigma_removed', false)
+        seenClientUsernames.add(uUsername.toLowerCase())
+
+        $app.save(clientRec)
+        syncStats.clients++
+      }
+
+      // 2.3.1 Clientes que o Sigma NÃO devolveu nesta passada: marcar como
+      // removido (soft-delete) em vez de apagar — preserva histórico de
+      // faturas/renovações no painel.
+      const seenList = Array.from(seenClientUsernames)
+      if (seenList.length > 0) {
+        const existing = $app.findRecordsByFilter(
+          'clients',
+          'sigma_removed != true',
+          '-created',
+          0,
+          0,
+        )
+        for (const rec of existing) {
+          if (seenClientUsernames.has(rec.getString('username').toLowerCase())) continue
+          if (rec.getString('last_sync_at') === '') continue // nunca sincronizado → não marcar
+          rec.set('sigma_removed', true)
+          rec.set('status', 'INACTIVE')
+          $app.save(rec)
+          syncStats.clientsRemoved++
+        }
+      }
+    } else {
+      handleSectionResponse('clientes', clientsRes.res)
+    }
+  } catch (err) {
+    syncStats.errors.push('Erro ao importar clientes: ' + (err.message || String(err)))
+  }
+
+  const nowIso = new Date().toISOString()
+  settings.set('last_sync_at', nowIso)
+  settings.set('sync_status', syncStats.errors.length > 0 ? 'completed_with_warnings' : 'success')
+  $app.save(settings)
+
+  const auditDetails =
+    `Importados: ${syncStats.clients} clientes, ${syncStats.resellers} revendedores, ` +
+    `${syncStats.plans} planos, ${syncStats.servers} servidores` +
+    (syncStats.clientsRemoved > 0 ? `, ${syncStats.clientsRemoved} removidos no Sigma` : '') +
+    (syncStats.errors.length > 0 ? ' | Erros: ' + syncStats.errors.join(' ; ') : '')
+
+  try {
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const audit = new Record(auditCol)
+    audit.set('author', authorName || 'Sincronização automática')
+    audit.set('action', 'SYNC_SIGMA')
+    audit.set('target', 'Sigma API')
+    audit.set('details', auditDetails)
+    audit.set('result', syncStats.errors.length > 0 ? 'WARNING' : 'SUCCESS')
+    $app.save(audit)
+  } catch (_) {}
+
+  return {
+    success: true,
+    message:
+      syncStats.errors.length > 0
+        ? 'Sincronização concluída com avisos: ' + syncStats.errors.join(' ; ')
+        : 'Sincronização concluída com sucesso!',
+    stats: syncStats,
+    last_sync_at: nowIso,
+  }
+}
+
+// Rota HTTP da sincronização manual (usa a MESMA função global do cron).
 routerAdd('POST', '/backend/v1/sigma/sync', (c) => {
   const authRecord = c.auth
   if (!authRecord) {
