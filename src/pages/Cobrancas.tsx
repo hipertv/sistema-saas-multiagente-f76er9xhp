@@ -50,6 +50,7 @@ import {
   ArrowUpRight,
   ShieldCheck,
 } from 'lucide-react'
+import { BillingMessagesList } from '@/components/billing/BillingMessagesList'
 
 export default function Cobrancas() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -642,6 +643,8 @@ export default function Cobrancas() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <BillingMessagesList />
     </div>
   )
 }

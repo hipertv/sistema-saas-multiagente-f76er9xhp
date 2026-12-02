@@ -45,6 +45,7 @@ import {
   Loader2,
   Clock,
 } from 'lucide-react'
+import { BillingTemplatesEditor } from '@/components/billing/BillingTemplatesEditor'
 
 export default function Configuracoes() {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -99,7 +100,7 @@ export default function Configuracoes() {
       setMpPublicKey(data.mp_public_key || '')
       setAutoSyncEnabled(data.auto_sync_enabled !== false)
       const iv = String(data.auto_sync_interval_minutes || 15)
-      setAutoSyncInterval(['5', '15', '30', '60'].includes(iv) ? iv : '15')
+      setAutoSyncInterval(['1', '5', '15', '30', '60'].includes(iv) ? iv : '15')
     }
     setLoading(false)
   }
@@ -634,6 +635,7 @@ export default function Configuracoes() {
                       <SelectValue placeholder="Selecione o intervalo" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="1">1 minuto</SelectItem>
                       <SelectItem value="5">5 minutos</SelectItem>
                       <SelectItem value="15">15 minutos</SelectItem>
                       <SelectItem value="30">30 minutos</SelectItem>
@@ -645,6 +647,8 @@ export default function Configuracoes() {
                   </p>
                 </div>
               </div>
+
+              <BillingTemplatesEditor />
 
               <div className="space-y-2">
                 <h2 className="text-sm font-semibold">Regras de Proteção e Autorização:</h2>
