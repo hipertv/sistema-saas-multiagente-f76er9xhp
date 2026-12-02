@@ -4,64 +4,85 @@
 /// 3 dias após vencimento sem pagamento). O envio usa a Evolution API
 /// (credenciais em `ai_settings`); sem credenciais o registro fica PENDENTE.
 ///
-/// A lógica fica inteira dentro do callback do cron: a JSVM não expõe funções
-/// de topo para callbacks.
+/// IMPORTANTE (JSVM do PocketBase): callbacks de cron rodam em outro pool de
+/// VM — funções/const do topo do arquivo NÃO são visíveis dentro do callback.
+/// Por isso TODA a lógica (helpers e fluxo) vive inline no callback do cronAdd.
+/// (Mesmo padrão do sigma_sync.pb.js.)
 ///
 
 cronAdd('billing_automation_daily', '0 9 * * *', () => {
-  try {
-    const dayIndex = (date) =>
-      Math.floor(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86400000)
-    const formatDate = (date) => {
-      const dd = String(date.getUTCDate()).padStart(2, '0')
-      const mm = String(date.getUTCMonth() + 1).padStart(2, '0')
-      return dd + '/' + mm + '/' + date.getUTCFullYear()
-    }
-    const formatMoney = (value) => 'R$ ' + Number(value || 0).toFixed(2).replace('.', ',')
-    const render = (text, vars) =>
-      String(text || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) =>
-        vars[key] != null ? String(vars[key]) : match,
-      )
-
-    let evoUrl = ''
-    let evoKey = ''
-    let evoInstance = ''
+  function dayIndex(date) {
+    return Math.floor(
+      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86400000,
+    )
+  }
+  function formatDate(date) {
+    const dd = String(date.getUTCDate()).padStart(2, '0')
+    const mm = String(date.getUTCMonth() + 1).padStart(2, '0')
+    return dd + '/' + mm + '/' + date.getUTCFullYear()
+  }
+  function formatMoney(value) {
+    return (
+      'R$ ' +
+      Number(value || 0)
+        .toFixed(2)
+        .replace('.', ',')
+    )
+  }
+  function render(text, vars) {
+    return String(text || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) =>
+      vars[key] != null ? String(vars[key]) : match,
+    )
+  }
+  function evoConfig() {
+    let url = ''
+    let key = ''
+    let instance = ''
     try {
       const s = $app.findFirstRecordByFilter('ai_settings', "id != ''")
-      evoUrl = String(s.getString('evolution_api_url') || '').replace(/\/+$/, '')
-      evoKey = String(s.getString('evolution_api_key') || '')
-      evoInstance = String(s.getString('evolution_instance') || '')
+      url = String(s.getString('evolution_api_url') || '').replace(/\/+$/, '')
+      key = String(s.getString('evolution_api_key') || '')
+      instance = String(s.getString('evolution_instance') || '')
     } catch (err) {
       // sem registro de configuração: envio fica pendente
     }
-    const evoReady = !!(evoUrl && evoKey && evoInstance)
-
-    const send = (number, text) => {
-      if (!evoReady) return { status: 'PENDENTE', error: 'Evolution não configurada' }
-      const digits = String(number || '').replace(/\D/g, '')
-      if (!digits) return { status: 'ERRO', error: 'Cliente sem WhatsApp cadastrado' }
-      try {
-        const res = $http.send({
-          url: evoUrl + '/message/sendText/' + encodeURIComponent(evoInstance),
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: evoKey },
-          body: JSON.stringify({ number: digits, text: text }),
-          timeout: 20,
-        })
-        if (res.statusCode >= 200 && res.statusCode < 300) return { status: 'ENVIADO', error: '' }
-        return {
-          status: 'ERRO',
-          error: 'HTTP ' + res.statusCode + ': ' + JSON.stringify(res.json || {}).slice(0, 300),
-        }
-      } catch (err) {
-        return { status: 'ERRO', error: String(err && err.message ? err.message : err).slice(0, 300) }
+    return { url: url, key: key, instance: instance }
+  }
+  function sendViaEvolution(evo, number, text) {
+    if (!evo.url || !evo.key || !evo.instance)
+      return { status: 'PENDENTE', error: 'Evolution não configurada' }
+    const digits = String(number || '').replace(/\D/g, '')
+    if (!digits) return { status: 'ERRO', error: 'Cliente sem WhatsApp cadastrado' }
+    try {
+      const res = $http.send({
+        url: evo.url + '/message/sendText/' + encodeURIComponent(evo.instance),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: evo.key },
+        body: JSON.stringify({ number: digits, text: text }),
+        timeout: 20,
+      })
+      if (res.statusCode >= 200 && res.statusCode < 300) return { status: 'ENVIADO', error: '' }
+      return {
+        status: 'ERRO',
+        error: 'HTTP ' + res.statusCode + ': ' + JSON.stringify(res.json || {}).slice(0, 300),
       }
+    } catch (err) {
+      return { status: 'ERRO', error: String(err && err.message ? err.message : err).slice(0, 300) }
     }
+  }
+  function findByTrigger(trigger) {
+    const found = $app.findRecordsByFilter(
+      'billing_templates',
+      'trigger = "' + trigger + '"',
+      '',
+      0,
+      0,
+    )
+    return found && found.length ? found[0] : null
+  }
 
-    const templates = {}
-    for (const t of $app.findRecordsByFilter('billing_templates', 'active = true', '', 0, 0)) {
-      templates[t.getString('trigger')] = t
-    }
+  try {
+    const evo = evoConfig()
     const clients = $app.findRecordsByFilter('clients', "status != 'INACTIVE'", '', 0, 0)
     const today = dayIndex(new Date())
     const messagesCol = $app.findCollectionByNameOrId('billing_messages')
@@ -83,8 +104,8 @@ cronAdd('billing_automation_daily', '0 9 * * *', () => {
       if (diff === -3 && status === 'EXPIRED') triggers.push('AFTER_3D')
 
       for (const trigger of triggers) {
-        const tpl = templates[trigger]
-        if (!tpl) continue
+        const tpl = findByTrigger(trigger)
+        if (!tpl || !tpl.getBool('active')) continue
         const dedupe = trigger + ':' + c.id + ':' + expRaw.slice(0, 10)
         let already = false
         try {
@@ -102,7 +123,7 @@ cronAdd('billing_automation_daily', '0 9 * * *', () => {
           vencimento: formatDate(exp),
           valor: formatMoney(c.getFloat('plan_price')),
         })
-        const result = send(c.getString('whatsapp'), message)
+        const result = sendViaEvolution(evo, c.getString('whatsapp'), message)
 
         const rec = new Record(messagesCol)
         rec.set('dedupe_key', dedupe)
