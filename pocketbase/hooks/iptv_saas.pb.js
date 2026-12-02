@@ -555,11 +555,27 @@ function sigmaSyncAll(syncSettings, apiKey, apiUrl, headers, masterUser, isSigma
   settings.set('sync_status', syncStats.errors.length > 0 ? 'completed_with_warnings' : 'success')
   $app.save(settings)
 
-  const auditDetails =
+  // details é text com max 5000 no schema — trunca ANTES de gravar para não
+  // perder o registro de auditoria inteiro (mesmo bug do sigma-auto).
+  function truncDetails(s, max) {
+    s = String(s == null ? '' : s)
+    return s.length > max ? s.slice(0, max - 1) + '…' : s
+  }
+  const errorsTxt =
+    syncStats.errors.length > 20
+      ? syncStats.errors.slice(0, 20).join(' ; ') +
+        ' … +' +
+        (syncStats.errors.length - 20) +
+        ' erro(s) omitido(s)'
+      : syncStats.errors.join(' ; ')
+  const auditDetails = truncDetails(
     `Importados: ${syncStats.clients} clientes, ${syncStats.resellers} revendedores, ` +
-    `${syncStats.plans} planos, ${syncStats.servers} servidores` +
-    (syncStats.clientsRemoved > 0 ? `, ${syncStats.clientsRemoved} removidos no Sigma` : '') +
-    (syncStats.errors.length > 0 ? ' | Erros: ' + syncStats.errors.join(' ; ') : '')
+      `${syncStats.plans} planos, ${syncStats.servers} servidores` +
+      (syncStats.clientsRemoved > 0 ? `, ${syncStats.clientsRemoved} removidos no Sigma` : '') +
+      (syncStats.errors.length > 0 ? ' | Erros: ' + errorsTxt : ''),
+    4500,
+  )
+  const warningMsg = truncDetails('Sincronização concluída com avisos: ' + errorsTxt, 4500)
 
   try {
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
@@ -574,10 +590,7 @@ function sigmaSyncAll(syncSettings, apiKey, apiUrl, headers, masterUser, isSigma
 
   return {
     success: true,
-    message:
-      syncStats.errors.length > 0
-        ? 'Sincronização concluída com avisos: ' + syncStats.errors.join(' ; ')
-        : 'Sincronização concluída com sucesso!',
+    message: syncStats.errors.length > 0 ? warningMsg : 'Sincronização concluída com sucesso!',
     stats: syncStats,
     last_sync_at: nowIso,
   }

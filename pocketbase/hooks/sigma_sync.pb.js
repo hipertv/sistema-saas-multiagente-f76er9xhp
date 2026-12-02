@@ -460,10 +460,19 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
   }
 
   // ---- finaliza settings ----
+  // Helper inline (callbacks de cron não veem funções do topo do arquivo):
+  // trunca qualquer texto antes de gravar em campo com limite (details/sync_last_error
+  // são text com max 5000 no schema — estouro gravava "Must be no more than 5000
+  // character(s)" e PERDIA o registro de auditoria do ciclo inteiro).
+  function truncField(s, max) {
+    s = String(s == null ? '' : s)
+    return s.length > max ? s.slice(0, max - 1) + '…' : s
+  }
+
   try {
     settings.set('last_sync_at', new Date().toISOString())
     settings.set('sync_status', stats.errors.length > 0 ? 'completed_with_warnings' : 'success')
-    settings.set('sync_last_error', stats.errors.join(' | '))
+    settings.set('sync_last_error', truncField(stats.errors.join(' | '), 4500))
     $app.save(settings)
   } catch (e) {
     console.warn('[sigma-auto] falha ao salvar status final: ' + e)
@@ -501,7 +510,18 @@ cronAdd('sigmaAutoSync', '*/5 * * * *', function () {
         stats.creditTxImported +
         ' ~' +
         stats.creditTxUpdated +
-        (stats.errors.length > 0 ? ' | Erros: ' + stats.errors.join(' ; ') : ''),
+        (stats.errors.length > 0
+          ? ' | Erros: ' +
+            truncField(
+              stats.errors.length > 20
+                ? stats.errors.slice(0, 20).join(' ; ') +
+                    ' … +' +
+                    (stats.errors.length - 20) +
+                    ' erro(s) omitido(s)'
+                : stats.errors.join(' ; '),
+              4500,
+            )
+          : ''),
     )
     audit.set('result', stats.errors.length > 0 ? 'WARNING' : 'SUCCESS')
     $app.save(audit)
